@@ -238,7 +238,7 @@ function drawCandles(ctx: CanvasRenderingContext2D, count: number) {
   }
 }
 
-export function drawSub(ctx: CanvasRenderingContext2D, up: Loadout, t: number, prop: number, alarm = false, weights = false, crush = 0, gear?: AirGear, facing = 1, skin: SkinId = 'standard', pose = 1, lying = false, boom = 1, hatch = 0) {
+export function drawSub(ctx: CanvasRenderingContext2D, up: Loadout, t: number, prop: number, alarm = false, weights = false, crush = 0, gear?: AirGear, facing = 1, skin: SkinId = 'standard', pose = 1, lying = false, boom = 1, hatch = 0, shields = up.hull) {
   const p = PLATING[up.plating];
   const capsule = skin === 'capsule';
   const gate = skin === 'oceangate';
@@ -366,7 +366,7 @@ export function drawSub(ctx: CanvasRenderingContext2D, up: Loadout, t: number, p
     }
     runningLights(ctx, t, alarm, E, !capsule);
   });
-  part('bumpers', () => drawBumpers(ctx, up.hull, E));
+  part('bumpers', () => drawBumpers(ctx, Math.min(up.hull, shields), E));
   part('lamp', () => drawLamp(ctx, up.light));
   if (up.light === 3) part('rearLamp', () => rear(() => drawRearLamp(ctx)));
   part('sonar', () => drawSonar(ctx, up.sonar));
@@ -1038,23 +1038,38 @@ export function runningLights(ctx: CanvasRenderingContext2D, t: number, alarm = 
   ctx.globalAlpha = 1;
 }
 
-function drawBumpers(ctx: CanvasRenderingContext2D, level: number, stretch: number) {
-  if (level < 1) return;
+/** Bumper pieces in the order they are bought: the bow arc, the stern arc, then the keel bar. */
+export function drawBumperPiece(ctx: CanvasRenderingContext2D, piece: number, stretch: number) {
   ctx.strokeStyle = '#2D2F36';
-  ctx.lineWidth = 6;
+  ctx.lineWidth = piece === 2 ? 4 : 6;
   ctx.beginPath();
-  ctx.arc(34, 0, 24, -0.85, 0.85);
+  if (piece === 0) ctx.arc(34, 0, 24, -0.85, 0.85);
+  else if (piece === 1) ctx.arc(-34 - stretch, 0, 24, Math.PI - 0.7, Math.PI + 0.7);
+  else {
+    ctx.moveTo(-30 - stretch, 21);
+    ctx.lineTo(24, 21);
+  }
   ctx.stroke();
-  if (level < 2) return;
-  ctx.beginPath();
-  ctx.arc(-34 - stretch, 0, 24, Math.PI - 0.7, Math.PI + 0.7);
-  ctx.stroke();
-  if (level < 3) return;
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.moveTo(-30 - stretch, 21);
-  ctx.lineTo(24, 21);
-  ctx.stroke();
+}
+
+/** A bumper piece's outline points, its half thickness, and the angle (repeating every `period`) at which it lies flat on the floor. */
+export function bumperShape(piece: number, stretch: number) {
+  const pts: [number, number][] = [];
+  const arc = (cx: number, a0: number, a1: number) => {
+    for (let i = 0; i <= 8; i++) {
+      const a = a0 + ((a1 - a0) * i) / 8;
+      pts.push([cx + Math.cos(a) * 24, Math.sin(a) * 24]);
+    }
+  };
+  if (piece === 0) arc(34, -0.85, 0.85);
+  else if (piece === 1) arc(-34 - stretch, Math.PI - 0.7, Math.PI + 0.7);
+  else for (let i = 0; i <= 6; i++) pts.push([-30 - stretch + (54 + stretch) * (i / 6), 21]);
+  const center: [number, number] = [pts.reduce((a, q) => a + q[0], 0) / pts.length, pts.reduce((a, q) => a + q[1], 0) / pts.length];
+  return { pts, center, hw: piece === 2 ? 2 : 3, flat: piece === 0 ? Math.PI / 2 : piece === 1 ? -Math.PI / 2 : 0, period: Math.PI };
+}
+
+function drawBumpers(ctx: CanvasRenderingContext2D, level: number, stretch: number) {
+  for (let i = 0; i < level; i++) drawBumperPiece(ctx, i, stretch);
 }
 
 const LAMPS = [

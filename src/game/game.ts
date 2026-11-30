@@ -1,6 +1,6 @@
 import { Explored } from "./explored";
 import { BONE_KINDS, type BoneKind } from "../art/bones";
-import { debrisColors } from "../art/sub";
+import { debrisColors, sternStretch, bumperShape } from "../art/sub";
 import { kelpHeight } from "../art/scenery";
 import { Input } from "./input";
 import { World, FLOOR_SLOT, CHEST_SLOT, MAX_SLOPE, type Creature, type ItemInst } from "./world";
@@ -271,6 +271,7 @@ const CLAW_MOUNT = { x: 2, y: 24 };
 /** Seagulls are heard within three island widths (an island is about 500 px across). */
 const GULL_EARSHOT = 1500;
 const CRUISE_LIMIT_M = 25;
+const CRUISE_SURFACE_HOLD = 0.75;
 const CRUISE_OFFER_AFTER = 5;
 const REGROW_PER_VISIT = 3;
 const CRUISE_OFFER_LINGER = 5;
@@ -506,6 +507,8 @@ export class Game {
     color: string;
     life: number;
   }[] = [];
+  /** Bumpers knocked off by hits, tumbling down in the water. */
+  lostBumpers: { piece: number; x: number; y: number; tilt: number; facing: number; stretch: number; vx: number; vy: number; rot: number; vr: number; cx: number; cy: number; rest: boolean; settle: number }[] = [];
   private electrolysisOn = false;
   private spotted = new Set<string>();
   /** Kinds of animal the player can actually see this frame, worked out when the scene is drawn. */
@@ -561,6 +564,7 @@ export class Game {
   private cruiseOfferLeft = 0;
   private cruiseAge = 0;
   private cruiseStill = 0;
+  private cruiseSurfaceT = 0;
   private cruiseNeedsRelease = false;
   /** Surface cruise control: -1 sailing left, 1 sailing right, 0 off. */
   shipCruise: -1 | 0 | 1 = 0;
@@ -877,6 +881,7 @@ export class Game {
     this.crackMessage = null;
     this.electrolysisOn = false;
     this.debris = [];
+    this.lostBumpers = [];
     this.implodeMessage = null;
     this.explored = null;
     this.exploredZone = -1;
@@ -1068,11 +1073,11 @@ export class Game {
     return this.world.inCave(this.sub.x) && this.sub.y > this.world.floorAt(this.sub.x) + 20;
   }
 
-  /** Which limit the sub is within CRUISE_LIMIT_M of in the cruise direction: the surface, the depth rating, or sea floor already on the map. */
+  /** Which limit the sub is within CRUISE_LIMIT_M of going down: the depth rating, or sea floor already on the map. Cruising up runs all the way to the surface. */
   private cruiseLimit(dir: -1 | 1) {
     const s = this.sub;
     const margin = CRUISE_LIMIT_M * PX_PER_M;
-    if (dir < 0) return s.y < margin ? "close to the surface" : null;
+    if (dir < 0) return null;
     if (this.depthM > this.depthRating - CRUISE_LIMIT_M) return "deep";
     const floor = this.world.clearFloorAt(s.x, this.subHalf);
     if (floor - this.subBelow - s.y < margin && this.explored?.has(s.x, floor)) return "close to the sea floor";
@@ -1101,7 +1106,11 @@ export class Game {
       if (manual && !this.cruiseNeedsRelease) return this.stopCruise("Cruise off");
       if (s.battery <= 0) return this.stopCruise("Cruise off: battery empty");
       if (this.underground()) return this.stopCruise("Cruise off: no cruising in caves");
-      if (this.cruise < 0 && (this.atSurface || airborne)) return this.stopCruise("Cruise off: surfaced");
+      if (this.cruise < 0 && (this.atSurface || airborne)) {
+        this.cruiseStill = 0;
+        if ((this.cruiseSurfaceT += dt) > CRUISE_SURFACE_HOLD) return this.stopCruise("Cruise off: surfaced");
+        return;
+      }
       if (this.cruiseLimit(this.cruise)) return this.cruiseToDepthLock();
       this.cruiseStill = Math.abs(s.vy) < 6 && this.cruiseAge > 0.6 ? this.cruiseStill + dt : 0;
       if (this.cruiseStill > 0.5) return this.stopCruise("Cruise off: blocked");
@@ -1134,6 +1143,7 @@ export class Game {
     this.cruiseHeld = 0;
     this.cruiseAge = 0;
     this.cruiseStill = 0;
+    this.cruiseSurfaceT = 0;
     this.cruiseNeedsRelease = Math.abs(a.y) > 0.1;
     this.depthHeld = false;
     this.audio.play("chime1");
@@ -1290,6 +1300,7 @@ export class Game {
       if (this.crack !== null) this.sinkSpeed = 0;
     }
     if (this.crack !== null) this.tickCrack(dt);
+    if (this.lostBumpers.length) this.tickLostBumpers(dt);
     if (this.implode) this.tickImplode(dt);
     if (this.sinkSpeed !== null) this.tickSink(dt);
     if (this.speech.length) {
@@ -2385,7 +2396,27 @@ export class Game {
   private damage(c: Creature | null): boolean {
     const s = this.sub;
     const sunk = s.hull <= 0 || !c;
-    if (!sunk) s.hull--;
+    if (!sunk) {
+      s.hull--;
+      if (c && s.hull < this.up.hull) {
+        this.lostBumpers.push({
+          piece: s.hull,
+          x: s.x,
+          y: s.y,
+          tilt: s.tilt,
+          facing: s.facing,
+          stretch: sternStretch(this.up.cargo),
+          vx: (s.x - c.x) * 0.6 + s.vx * 0.3,
+          vy: -60,
+          rot: 0,
+          vr: (Math.random() - 0.5) * 6,
+          cx: 0,
+          cy: 0,
+          rest: false,
+          settle: 0,
+        });
+      }
+    }
     this.flicker = FLICKER_TIME;
     if (c) this.stopCruise("Cruise off: hit");
     if (c || !sunk) this.audio.hit();
@@ -2527,6 +2558,75 @@ export class Game {
     if (this.crackMessage && this.crack! >= CRACK_TIME) {
       this.crackMessage();
       this.crackMessage = null;
+    }
+  }
+
+  private bumperPoints(b: Game["lostBumpers"][number]) {
+    const { pts, hw } = bumperShape(b.piece, b.stretch);
+    const r = b.tilt + b.rot;
+    const c = Math.cos(r);
+    const sn = Math.sin(r);
+    return pts.map(([lx, ly]) => {
+      const dx = lx - b.cx;
+      const dy = ly - b.cy;
+      return { x: b.x + b.facing * (dx * c - dy * sn), y: b.y + dx * sn + dy * c + hw };
+    });
+  }
+
+  /** How far the lowest-touching point of a bumper is above the ground (negative once it sinks in). */
+  private bumperGap(b: Game["lostBumpers"][number]) {
+    let gap = Infinity;
+    for (const p of this.bumperPoints(b)) {
+      const g = this.world.inCave(p.x) ? (this.world.caveSolid(p.x, p.y) ? -1 : 1) : this.world.floorAt(p.x) - p.y;
+      gap = Math.min(gap, g);
+    }
+    return gap;
+  }
+
+  /** Moves a bumper up or down until it just touches the ground. */
+  private seatBumper(b: Game["lostBumpers"][number]) {
+    if (!this.world.inCave(b.x)) {
+      b.y += this.bumperGap(b);
+      return;
+    }
+    let n = 0;
+    while (this.bumperGap(b) > 0 && n++ < 40) b.y++;
+    while (this.bumperGap(b) < 0 && n++ < 80) b.y--;
+  }
+
+  private tickLostBumpers(dt: number) {
+    for (const b of this.lostBumpers) {
+      if (b.rest) {
+        b.settle += dt;
+        if (b.settle < 1) continue;
+        const { flat, period } = bumperShape(b.piece, b.stretch);
+        const r = b.tilt + b.rot;
+        const slope = this.world.inCave(b.x) ? 0 : Math.atan2(this.world.floorAt(b.x + 16) - this.world.floorAt(b.x - 16), 32);
+        const base = flat + b.facing * slope;
+        const want = base + period * Math.round((r - base) / period);
+        if (Math.abs(want - r) < 0.002) continue;
+        b.rot += (want - r) * (1 - Math.exp(-2.5 * dt));
+        this.seatBumper(b);
+        continue;
+      }
+      b.vx *= Math.exp(-1.5 * dt);
+      b.vy = Math.min(260, b.vy + 120 * dt);
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.rot += b.vr * dt;
+      if (this.bumperGap(b) <= 0) {
+        const { center } = bumperShape(b.piece, b.stretch);
+        const r = b.tilt + b.rot;
+        const c = Math.cos(r);
+        const sn = Math.sin(r);
+        b.x += b.facing * (center[0] * c - center[1] * sn);
+        b.y += center[0] * sn + center[1] * c;
+        b.cx = center[0];
+        b.cy = center[1];
+        b.rest = true;
+        this.seatBumper(b);
+        this.emitBubbles(b.x, b.y, 4, 16);
+      }
     }
   }
 
@@ -3395,6 +3495,7 @@ export class Game {
   private resetSub(keepBeast = false) {
     this.deepWarned = false;
     this.weightsOn = this.gear.weights;
+    this.lostBumpers = [];
     this.candlesLeft = this.gear.candles;
     if (!keepBeast) this.monster = { stage: "idle", t: 0 };
     this.swallow = null;
