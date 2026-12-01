@@ -68,6 +68,7 @@ const ZONE_DIST_KEY = "submerge.zone-distance.v1";
 const UI_SCALE_KEY = "submerge.ui-scale.v2";
 const TOUCH_HIDDEN_KEY = "submerge.touch-hidden.v1";
 const MAP_POS_KEY = "submerge.map-pos.v1";
+const DEPTH_POS_KEY = "submerge.depth-pos.v1";
 const UI_SCALE_OLD_KEY = "submerge.ui-scale.v1";
 const UI_GROUPS = [
   { id: "hud", label: "Dials and top bar" },
@@ -378,6 +379,9 @@ export class UI {
     } catch {}
     this.setMapCenter(mapCenter, false);
     try {
+      this.setDepthRight(localStorage.getItem(DEPTH_POS_KEY) === "right", false);
+    } catch {}
+    try {
       this.setTouchHidden(localStorage.getItem(TOUCH_HIDDEN_KEY) === "1", false);
     } catch {}
     this.setupTouch();
@@ -393,6 +397,22 @@ export class UI {
     if (!save) return;
     try {
       localStorage.setItem(TOUCH_HIDDEN_KEY, hidden ? "1" : "0");
+    } catch {}
+  }
+
+  private depthRight = false;
+  private setDepthRight(on: boolean, save = true) {
+    this.depthRight = on;
+    this.root.classList.toggle("depth-right", on);
+    this.modal.querySelectorAll<HTMLElement>("[data-depth-pos]").forEach((b) => {
+      const active = (b.dataset.depthPos === "right") === on;
+      b.classList.toggle("blue", active);
+      b.classList.toggle("ghost", !active);
+      b.setAttribute("aria-pressed", String(active));
+    });
+    if (!save) return;
+    try {
+      localStorage.setItem(DEPTH_POS_KEY, on ? "right" : "left");
     } catch {}
   }
 
@@ -515,10 +535,10 @@ export class UI {
     meter.classList.toggle("away", !diving);
     if (!diving) {
       this.deepestZone = 0;
-      return;
+      depth = 0;
     }
     const zone = zoneIndexAt(depth);
-    if (zone > this.deepestZone) {
+    if (diving && zone > this.deepestZone) {
       this.deepestZone = zone;
       this.toast(`Entering the ${DEPTH_ZONES[zone].name}`);
     }
@@ -1788,11 +1808,13 @@ export class UI {
       const lvl = g.owned[id];
       const worn = g.save.skin === "ulysses" || g.isShark ? lvl : g.up[id];
       const text = (i: number) => `${def.levels[i].name} · ${def.levels[i].effect}`;
+      const stepDown = id === "hull" || id === "light" || id === "sonar";
       const pips = def.levels
-        .map(
-          (_, i) =>
-            `<button type="button" class="pip${i <= worn ? " on" : ""}${i === worn ? " worn" : ""}${i <= lvl ? "" : " locked"}" data-equip="${id}:${i}" data-tip="${i <= lvl ? esc(text(i)) : "???"}"${i <= lvl ? "" : " aria-disabled=\"true\""} aria-label="${esc(def.title + " " + (i <= lvl ? def.levels[i].name : "locked"))}"></button>`,
-        )
+        .map((_, i) => {
+          if (stepDown && i === 0) return "";
+          const target = stepDown && i === worn ? i - 1 : i;
+          return `<button type="button" class="pip${i <= worn ? " on" : ""}${i === worn ? " worn" : ""}${i <= lvl ? "" : " locked"}" data-equip="${id}:${target}" data-tip="${i <= lvl ? esc(text(i)) : "???"}"${i <= lvl ? "" : " aria-disabled=\"true\""} aria-label="${esc(def.title + " " + (i <= lvl ? def.levels[i].name : "locked"))}"></button>`;
+        })
         .join("");
       return `<li><div class="upg-head"><b>${def.title}</b><div class="pips-wrap">${lvl >= def.levels.length - 1 && worn === lvl ? `<em class="maxed-pill">Maxed out</em>` : ""}<div class="pips">${pips}</div></div></div><span class="upg-desc" data-base="${esc(text(worn))}">${esc(text(worn))}</span></li>`;
     }).join("") + this.gearList();
@@ -1914,6 +1936,9 @@ export class UI {
           ${UI_GROUPS.filter(({ id }) => id !== "touch" || this.touch).map(({ id, label }) => this.uiSliderRow(`ui-scale-${id}`, label, Math.round(this.uiScales[id] * 100))).join("\n          ")}
           <div class="sound-row switch-row"><span>Minimap position</span><span>${[["left", "Bottom left"], ["center", "Bottom center"]]
             .map(([v, t]) => `<button class="btn small ${(v === "center") === this.mapCenter ? "blue" : "ghost"}" type="button" data-map-pos="${v}" aria-pressed="${(v === "center") === this.mapCenter}">${t}</button>`)
+            .join(" ")}</span></div>
+          <div class="sound-row switch-row"><span>Depth meter position</span><span>${[["left", "Left"], ["right", "Right"]]
+            .map(([v, t]) => `<button class="btn small ${(v === "right") === this.depthRight ? "blue" : "ghost"}" type="button" data-depth-pos="${v}" aria-pressed="${(v === "right") === this.depthRight}">${t}</button>`)
             .join(" ")}</span></div>
           ${this.touchDetected ? `<div class="sound-row switch-row"><span>Touch controls</span><button class="dim-switch${this.touchHidden ? "" : " on"}" id="touch-controls" type="button" role="switch" aria-checked="${!this.touchHidden}" aria-label="Touch controls"><span class="dim-knob"></span></button></div>` : ""}
           <p class="muted">The top slider resizes everything at once. The others resize one part each.</p>
@@ -2039,6 +2064,12 @@ export class UI {
       if (el.id === "sub-music-volume") g.audio.setSubMusicVolume(Number(el.value) / 100);
       if (el.id === "sound-on") g.audio.setMuted(!el.checked);
     };
+    const peekDepth = (e: Event) => {
+      const row = (e.target as HTMLElement).closest?.("label, .switch-row");
+      const on = !!row?.querySelector("#ui-scale-depth, #ui-scale, [data-depth-pos]") && e.type !== "pointerout" && e.type !== "focusout";
+      $(this.root, "#depth-meter").classList.toggle("peek", on);
+    };
+    for (const t of ["pointerover", "pointerout", "focusin", "focusout"]) this.modal.addEventListener(t, peekDepth);
     this.modal.onclick = async (e) => {
       const target = e.target as HTMLElement;
       if (target === this.modal) return this.close();
@@ -2059,8 +2090,14 @@ export class UI {
       if (target.closest("#touch-controls")) this.setTouchHidden(!this.touchHidden);
       const mapPos = target.closest<HTMLElement>("[data-map-pos]");
       if (mapPos) this.setMapCenter(mapPos.dataset.mapPos === "center");
+      const depthPos = target.closest<HTMLElement>("[data-depth-pos]");
+      if (depthPos) this.setDepthRight(depthPos.dataset.depthPos === "right");
       if (target.closest("#ui-scale-reset")) {
         this.setAllUiScales(100);
+        this.setDepthRight(false, false);
+        try {
+          localStorage.removeItem(DEPTH_POS_KEY);
+        } catch {}
         this.setTouchHidden(false);
         try {
           localStorage.removeItem(MAP_POS_KEY);

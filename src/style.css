@@ -1974,6 +1974,11 @@ textarea:focus {
   padding: 6px 8px;
 }
 
+.is-touch .dials {
+  justify-content: center;
+  gap: 28px;
+}
+
 .is-touch .hull-row {
   height: 16px;
 }
@@ -2250,6 +2255,13 @@ textarea:focus {
 }
 
 #ui .depth-meter {
+  transition: opacity 0.4s ease, transform 0.4s ease, visibility 0s;
+}
+
+#ui .depth-meter.away.peek {
+  opacity: 1;
+  transform: translateY(-50%);
+  visibility: visible;
   transition: opacity 0.4s ease, transform 0.4s ease, visibility 0s;
 }
 
@@ -3467,6 +3479,19 @@ body.is-touch .card.menu .skin-row span {
 body.is-touch .card.menu .skin-row {
   font-size: 13px;
   padding: 8px 10px;
+}
+
+/* ---- Depth meter on the right: the whole meter is mirrored and its text flipped back ---- */
+
+#ui.depth-right .depth-meter {
+  left: auto;
+  right: max(16px, env(safe-area-inset-right, 0px));
+  scale: -1 1;
+}
+
+#ui.depth-right .depth-meter :is(.dm-tag, .dm-labels span, .dm-depth, .dial-pop) {
+  scale: -1 1;
+  transform-origin: 50% 50%;
 }
 
 /* ---- Interface size (settings) ---- */

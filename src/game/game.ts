@@ -272,6 +272,7 @@ const CLAW_MOUNT = { x: 2, y: 24 };
 const GULL_EARSHOT = 1500;
 const CRUISE_LIMIT_M = 25;
 const CRUISE_SURFACE_HOLD = 0.75;
+const CRUISE_SURFACE_HOLD_MAX_PROP = 0.85;
 const CRUISE_OFFER_AFTER = 5;
 const REGROW_PER_VISIT = 3;
 const CRUISE_OFFER_LINGER = 5;
@@ -1108,7 +1109,7 @@ export class Game {
       if (this.underground()) return this.stopCruise("Cruise off: no cruising in caves");
       if (this.cruise < 0 && (this.atSurface || airborne)) {
         this.cruiseStill = 0;
-        if ((this.cruiseSurfaceT += dt) > CRUISE_SURFACE_HOLD) return this.stopCruise("Cruise off: surfaced");
+        if ((this.cruiseSurfaceT += dt) > (this.propellerLevel >= STATS.speed.length - 1 ? CRUISE_SURFACE_HOLD_MAX_PROP : CRUISE_SURFACE_HOLD)) return this.stopCruise("Cruise off: surfaced");
         return;
       }
       if (this.cruiseLimit(this.cruise)) return this.cruiseToDepthLock();
