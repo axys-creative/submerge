@@ -2,7 +2,7 @@ import { SAVE_KEY } from '../config';
 import { GEAR, TRASH_GIFTS, UPGRADES, UPGRADE_ORDER, type Loadout, type UpgradeId } from '../data/upgrades';
 import { SKINS, type SkinId } from '../data/skins';
 import { ITEM_KINDS, type ItemKind } from '../data/items';
-import { ZONES } from '../data/zones';
+import { ZONES, VESSEL_ICE } from '../data/zones';
 import { BESTIARY } from '../data/bestiary';
 import type { CreatureKind } from '../data/creatures';
 import { PORTALS } from '../data/routes';
@@ -58,6 +58,8 @@ export interface SaveData {
   salvage: Salvage | null;
   /** Whether the portal stone has been taken, opening the portals between Abyssal Plains and Crimson Sea. */
   portal: boolean;
+  /** Which of the research vessel's ice chunks have been freed in Frozen Expanse. */
+  vesselIce: number[];
   /** Whether the Crimson Sea monster has started chasing, which brings back that zone's portal. */
   monsterWoke: boolean;
   /** Zones the player has sailed or portaled into. */
@@ -123,6 +125,7 @@ export function newSave(): SaveData {
     lootSeed: {},
     salvage: null,
     portal: false,
+    vesselIce: [],
     visited: [0],
     monsterWoke: false,
     achievements: [],
@@ -208,6 +211,7 @@ export function sanitize(raw: any): SaveData | null {
     if (Object.keys(cargo).length) s.salvage = { zone: sv.zone, x: num(sv.x, 0, ZONES[sv.zone].width, 0), y: num(sv.y, 0, 1e6, 0), cargo };
   }
   s.portal = raw.portal === true;
+  if (Array.isArray(raw.vesselIce)) s.vesselIce = [...new Set<number>(raw.vesselIce.map((n: unknown) => Math.floor(num(n, 0, VESSEL_ICE.length - 1, -1))).filter((n: number) => n >= 0))];
   if (Array.isArray(raw.visited)) s.visited = [...new Set<number>([0, ...raw.visited.map((n: unknown) => Math.floor(num(n, 0, ZONES.length - 1, 0)))])];
   if (!s.visited.includes(s.zone)) s.visited.push(s.zone);
   s.monsterWoke = raw.monsterWoke === true || (!Array.isArray(raw.visited) && PORTALS.some((p) => p.chase && p.zone === s.zone));

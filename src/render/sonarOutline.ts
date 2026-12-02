@@ -3,6 +3,7 @@ import { drawCreature } from '../art/creatures';
 import { CREATURE_EXTENT } from '../data/creatures';
 import type { Light, WorldTransform } from './lighting';
 import { shelfPolygon } from '../art/polar';
+import { RIG_REACH, strokeRigOutline } from '../art/rig';
 
 /** Width in px of the glowing edge along rock. */
 const EDGE = 7;
@@ -111,6 +112,15 @@ export class SonarOutline {
     c.beginPath();
     floor();
     c.stroke();
+
+    const rig = world.def.rig;
+    if (rig && rig.x + RIG_REACH > left && rig.x - RIG_REACH < right) {
+      c.save();
+      c.translate(rig.x, 0);
+      c.lineWidth = EDGE * 0.6;
+      strokeRigOutline(c, (dx) => world.floorAt(rig.x + dx));
+      c.restore();
+    }
 
     const shelf = world.def.polar?.shelf;
     if (shelf && shelf.x1 > left && shelf.x0 < right) {

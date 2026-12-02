@@ -57,20 +57,22 @@ export interface ZoneDef {
   secret?: boolean;
   /** A test zone that lays out every animal, plant, rock, item and wreck for inspection; always daytime, hidden from the route map. */
   catalog?: boolean;
-  /** How far the view zooms out while diving here: 1 is normal, smaller shows more of the ocean. */
-  diveZoom: number;
+  /** A slight default zoom-out while diving here (1 or unset is none); the sonar and lamp zoom multiply with it. */
+  baseZoom?: number;
   /** Where this zone sits on the route map, in a 360 x 200 box. */
   map: { x: number; y: number };
   /** Zone width in world pixels (10 px = 1 m). */
   width: number;
+  /** Width the scenery, loot, trash and animals are spread over, when less than `width`. Set it when extending a zone eastward so what is there stays put. */
+  layoutWidth?: number;
   /** Sea floor depth in meters, spread evenly from the west edge to the east edge. */
   floor: number[];
   /** Scales the small waves in the sea floor; below 1 makes it flatter. */
   calm?: number;
   /** Roughens steep stretches of the sea floor by wobbling them sideways; 1 is bumpy. */
   rugged?: number;
-  /** Hydrothermal vents spaced along the sea floor from x0 to x1, giving off light. */
-  vents?: { x0: number; x1: number; count: number }[];
+  /** Hydrothermal vents, each on its own mound of sea floor `half` px to a side and `height` px tall: one on top and `flanks` more down each side. */
+  vents?: { x: number; half: number; height: number; flanks: number }[];
   sky: [string, string];
   water: [string, string];
   ground: [string, string];
@@ -87,8 +89,8 @@ export interface ZoneDef {
   /** What each shop sells is set by the stock slots in `src/data/upgrades.ts`. `gear` is the air gear sold only at this island, and `weights` means it also sells the dive weights. */
   islands: { x: number; name: string; weights?: boolean; gear?: Exclude<GearId, 'candles'>[] }[];
   wrecks: { x: number; kind: WreckKind }[];
-  /** A floating oil rig centered on x, moored to the sea floor. */
-  rig?: { x: number };
+  /** A floating oil rig centered on x, moored to the sea floor. While the ship is within `near` px of it the camera eases out to `zoom`. */
+  rig?: { x: number; near: number; zoom: number };
   /** Vertical cave shafts cut into the sea floor; width in px, depth in meters. */
   shafts?: { name: string; x: number; width: number; depth: number }[];
   caves?: CaveDef[];
@@ -101,7 +103,7 @@ export interface ZoneDef {
   /** Tiny hazy islands on the horizon, purely decorative. */
   farScenery?: boolean;
   /** A frozen sea: icy mountains on the horizon, floating icebergs, and snow instead of rain. `bergs` are the iceberg positions (world x when the camera is there). */
-  polar?: { /** Horizon icebergs as [camera x when centered, size]; none stand before the first one. */ bergs: [number, number][]; /** World x before which there are no floating floes either, so the zone opens on open water and snow. */ iceFrom?: number; /** A large decorative iceberg at the waterline that the ship and sub pass behind. */ giant?: { x: number; half: number }; /** An ice shelf: a rounded slab of ice from x0 to x1 that stands above the water and hangs below it. The ship stops at its west face; the sub gets past by diving under it. */ shelf?: { x0: number; x1: number; height: number }; /** The camera keeps its normal zoom on the ship until the ship reaches x `at`, where the shelf's far wall comes into view; it then eases out to `zoom` the way it does when the sub launches, and eases back if the ship sails back west. */ shipZoom?: { at: number; zoom: number }; /** Camera x where the horizon mountain range's first slope reaches the right edge of the screen; the range continues east, so it slides into view from the right. */ peaks?: number; /** Camera x range over which the underwater background ridges fade in; before it they are hidden. */ ridges?: [number, number] };
+  polar?: { /** Horizon icebergs as [camera x when centered, size]; none stand before the first one. */ bergs: [number, number][]; /** World x before which there are no floating floes either, so the zone opens on open water and snow. */ iceFrom?: number; /** A large decorative iceberg at the waterline that the ship and sub pass behind. */ giant?: { x: number; half: number }; /** An ice shelf: a rounded slab of ice from x0 to x1 that stands above the water and hangs below it. The ship stops at its west face; the sub gets past by diving under it. */ shelf?: { x0: number; x1: number; height: number }; /** The camera keeps its normal zoom on the ship until the ship reaches x `at`, where the shelf's far wall comes into view; it then eases out to `zoom` the way it does when the sub launches, and eases back if the ship sails back west. */ shipZoom?: { at: number; zoom: number }; /** Camera x where the horizon mountain range's first slope reaches the right edge of the screen; the range continues east, so it slides into view from the right. */ peaks?: number; /** Camera x range over which the underwater background ridges fade in; before it they are hidden. */ ridges?: [number, number]; /** A research vessel moored past the shelf's far wall, facing east; the sub docks at its crane (SUB_DOCK_OFFSET west of x) to receive the Fusion Core battery. */ vessel?: { x: number } };
   /** Where the far islands sit (world x when the camera is there); without it they repeat across the zone. */
   farIslandsAt?: number[];
   /** World x of a tiny cruise ship on the horizon. */
@@ -122,14 +124,22 @@ export interface ZoneDef {
   beds?: { x0: number; x1: number; rocks?: number; coral?: number; kelp?: number }[];
 }
 
+/** Ice chunks locking the research vessel in, relative to its x; y is in sub coordinates (0 at the surface). The claw frees them. */
+export const VESSEL_ICE = [
+  { dx: -110, dy: 38, r: 26 },
+  { dx: -10, dy: 48, r: 30 },
+  { dx: 90, dy: 40, r: 24 },
+  { dx: 185, dy: 22, r: 22 },
+];
+
 const smooth = (x: number, from: number, to: number) => {
   const u = Math.min(1, Math.max(0, (x - from) / (to - from)));
   return u * u * (3 - 2 * u);
 };
 
-/** Abyssal Plains is 39600 px wide: one big mountain (1500 m) with two peaks, one about 100 m down under the first island and a lower one about 180 m down between the islands, and the cave on its east side, a wide flat plain about 3800 m deep with the Titanic, then two bumpy trenches in the east (about 4400 m and 4900 m, the portal stone in the deeper), then a steep rise to a flat plateau 2320 m down at the far east end, where the oil rig drills. */
+/** Abyssal Plains is 54300 px wide, its features in the first 44100 and plain plateau east of them: one big mountain (1500 m) with two peaks, one about 100 m down under the first island and a lower one about 180 m down between the islands, and the cave on its east side, a wide flat plain about 3800 m deep with the Titanic, then two bumpy trenches in the east (about 4400 m and 4900 m, the portal stone in the deeper), then a steep rise to a flat plateau 2320 m down at the far east end, where the oil rig drills. */
 const ABYSSAL_PLATEAU = 2320;
-const ABYSSAL_FLOOR = Array.from({ length: 148 }, (_, k) => {
+const ABYSSAL_FLOOR = Array.from({ length: 182 }, (_, k) => {
   const x = k * 300;
   const i = k;
   const shelf = smooth(x, 11500, 15000);
@@ -160,9 +170,13 @@ const FROZEN_FLOOR = Array.from({ length: 59 }, (_, k) => {
   return frozenFloorAt(x <= 11000 ? x : x >= 24500 ? x - 9000 : 11000 + (x - 11000) / 3);
 });
 
-/** The trench is 16500 px wide, one and a half times its original 11000: the sea floor keeps its original slope down to the first deep point (index 45), then runs flat at the bottom for 28 more steps before the original climb back up, so every sample stays 11000 / 56 px apart. */
+/** The trench is 19800 px wide, 1.8 times its original 11000: the sea floor keeps its original slope down to the first deep point (index 45), then runs flat at the bottom for 28 more steps before the original climb back up. A bumpy shelf (`TRENCH_SHELF`, about 2500 m, with a low ridge near its east edge) sits on the west wall above the bottom, adding 17 steps, and two wide hills rise from the bottom between the vent groups, so every sample stays 11000 / 56 px apart. */
 const TRENCH_FLOOR_ORIGINAL = [230, 245, 260, 275, 290, 308, 325, 342, 360, 382, 405, 428, 450, 482, 515, 548, 580, 605, 630, 655, 680, 670, 660, 650, 640, 615, 590, 565, 540, 570, 600, 1000, 1480, 1480, 1480, 1480, 1480, 1750, 1750, 1750, 2250, 2250, 2800, 3270, 3270, 3270, 2800, 2300, 2300, 1500, 900, 560, 430, 370, 320, 270, 230];
-const TRENCH_FLOOR = [...TRENCH_FLOOR_ORIGINAL.slice(0, 46), ...Array<number>(28).fill(TRENCH_FLOOR_ORIGINAL[45]), ...TRENCH_FLOOR_ORIGINAL.slice(46)];
+const TRENCH_SHELF = [2520, 2490, 2440, 2410, 2440, 2500, 2540, 2510, 2460, 2430, 2470, 2500, 2470, 2450, 2440, 2460, 2480];
+const TRENCH_BOTTOM = Array<number>(31).fill(TRENCH_FLOOR_ORIGINAL[45]);
+TRENCH_BOTTOM.splice(6, 3, 3250, 3215, 3250);
+TRENCH_BOTTOM.splice(15, 3, 3250, 3220, 3250);
+const TRENCH_FLOOR = [...TRENCH_FLOOR_ORIGINAL.slice(0, 42), ...TRENCH_SHELF, ...TRENCH_BOTTOM, ...TRENCH_FLOOR_ORIGINAL.slice(46)];
 
 // How the zones connect is in routes.ts.
 export const ZONES: ZoneDef[] = [
@@ -171,7 +185,6 @@ export const ZONES: ZoneDef[] = [
     farScenery: true,
     farIslandsAt: [3400],
     farShipAt: 1800,
-    diveZoom: 1,
     map: { x: 30, y: 110 },
     width: 9000,
     floor: [30, 35, 45, 55, 50, 60, 70, 65, 75, 85, 80, 70, 60, 50, 40, 35],
@@ -264,7 +277,6 @@ export const ZONES: ZoneDef[] = [
   {
     name: 'Coral Gardens',
     farScenery: true,
-    diveZoom: 0.85,
     map: { x: 92, y: 110 },
     width: 9500,
     floor: [40, 60, 90, 130, 110, 95, 140, 180, 160, 120, 150, 190, 170, 110, 70, 45],
@@ -358,7 +370,7 @@ export const ZONES: ZoneDef[] = [
   },
   {
     name: 'Kelp Canyons',
-    diveZoom: 0.7,
+    baseZoom: 0.95,
     map: { x: 175, y: 55 },
     width: 11340,
     floor: [50, 90, 150, 185, 180, 340, 340, 230, 520, 900, 900, 900, 900, 900, 900, 900, 720, 500],
@@ -390,7 +402,7 @@ export const ZONES: ZoneDef[] = [
       hidden: true,
       stones: 30,
       x0: 800,
-      x1: 4100,
+      x1: 6000,
       hill: { x: 3000, half: 0, ramp: 1, height: 0 },
       passages: [
         { pts: [[3290, 322], [3100, 340], [2800, 372], [2500, 400]], r: 190 },
@@ -403,6 +415,7 @@ export const ZONES: ZoneDef[] = [
         { pts: [[2500, 400], [2450, 470], [2650, 540], [2900, 600]], r: 190 },
         { pts: [[2900, 600], [3200, 640], [3450, 680], [3650, 690]], r: 190 },
         { pts: [[3650, 692]], r: 300, loot: 1 },
+        { pts: [[3650, 692], [4100, 705], [4550, 700], [5000, 715], [5400, 730], [5800, 720]], r: 190 },
         { pts: [[2900, 600], [2500, 640], [2200, 690], [1900, 740]], r: 190 },
         { pts: [[1850, 745]], r: 300, loot: 1 },
         { pts: [[2900, 600], [2950, 700], [2800, 790], [2850, 880]], r: 190 },
@@ -428,10 +441,10 @@ export const ZONES: ZoneDef[] = [
   },
   {
     name: 'Midnight Trench',
+    baseZoom: 0.92,
     islandWidth: 1,
-    diveZoom: 0.6,
     map: { x: 175, y: 150 },
-    width: 16500,
+    width: 19800,
     floor: TRENCH_FLOOR,
     sky: ['#F49B7A', '#FFE2B8'],
     water: ['#2A86BE', '#081233'],
@@ -461,7 +474,7 @@ export const ZONES: ZoneDef[] = [
     coral: 10,
     rocks: 120,
     rugged: 1,
-    vents: [{ x0: 8450, x1: 8850, count: 4 }, { x0: 7900, x1: 8010, count: 1 }, { x0: 9270, x1: 9390, count: 2 }, { x0: 10000, x1: 11200, count: 3 }, { x0: 11800, x1: 13000, count: 3 }, { x0: 13200, x1: 14200, count: 2 }],
+    vents: [{ x: 12000, half: 480, height: 110, flanks: 2 }, { x: 13000, half: 480, height: 130, flanks: 2 }, { x: 14700, half: 520, height: 140, flanks: 2 }, { x: 16000, half: 480, height: 110, flanks: 2 }, { x: 17000, half: 450, height: 120, flanks: 1 }],
     caves: [{
       name: 'Trench Hollows',
       stones: 220,
@@ -495,10 +508,11 @@ export const ZONES: ZoneDef[] = [
   },
   {
     name: 'Abyssal Plains',
+    baseZoom: 0.9,
     islandWidth: 1,
-    diveZoom: 0.5,
     map: { x: 255, y: 110 },
-    width: 44100,
+    width: 54300,
+    layoutWidth: 44100,
     floor: ABYSSAL_FLOOR,
     sky: ['#9FB8E6', '#E6EEFF'],
     water: ['#3E8FD0', '#0A1E4A'],
@@ -528,7 +542,7 @@ export const ZONES: ZoneDef[] = [
       { x: 4500, name: 'Trench Pier', weights: true },
     ],
     wrecks: [{ x: 20000, kind: 'titanic' }],
-    rig: { x: 42600 },
+    rig: { x: 42600, near: 2600, zoom: 0.31 },
     portalStone: { x: 37700 },
     caves: [{
       name: 'Trench Pocket',
@@ -553,8 +567,8 @@ export const ZONES: ZoneDef[] = [
   },
   {
     name: 'Frozen Expanse',
+    baseZoom: 0.9,
     islandWidth: 1,
-    diveZoom: 0.6,
     map: { x: 330, y: 165 },
     width: 29000,
     floor: FROZEN_FLOOR,
@@ -562,7 +576,7 @@ export const ZONES: ZoneDef[] = [
     water: ['#6FDCEC', '#0C3F86'],
     ground: ['#DCEFF9', '#3E5A8C'],
     darkness: [25, 420],
-    polar: { bergs: [[6000, 0.35], [7100, 0.5], [8000, 0.7], [26800, 1], [28000, 1.1]], iceFrom: 5700, giant: { x: 9000, half: 340 }, shelf: { x0: 11000, x1: 24500, height: 624 }, shipZoom: { at: 10350, zoom: 0.5 }, peaks: 26200, ridges: [10000, 14000] },
+    polar: { bergs: [[6000, 0.35], [7100, 0.5], [8000, 0.7], [26800, 1], [28000, 1.1]], iceFrom: 5700, giant: { x: 9000, half: 340 }, shelf: { x0: 11000, x1: 24500, height: 624 }, shipZoom: { at: 10350, zoom: 0.5 }, peaks: 26200, ridges: [10000, 14000], vessel: { x: 25900 } },
     items: 85,
     floorLoot: [
       { kind: 'anchor', count: 4 },
@@ -586,7 +600,6 @@ export const ZONES: ZoneDef[] = [
     name: 'Crimson Sea',
     secret: true,
     space: true,
-    diveZoom: 0.75,
     map: { x: 330, y: 110 },
     width: 9000,
     floor: [120, 140, 180, 210, 250, 230, 200, 240, 270, 250, 220, 190, 170, 150, 130, 110],
@@ -648,7 +661,6 @@ export const ZONES: ZoneDef[] = [
   {
     name: 'Catalog',
     catalog: true,
-    diveZoom: 0.75,
     map: { x: 0, y: 0 },
     width: CATALOG.width,
     floor: CATALOG.floor,

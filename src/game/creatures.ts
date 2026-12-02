@@ -337,6 +337,11 @@ export function updateCreature(c: Creature, dt: number, world: World, target: Ta
     c.y += clamp((bottom - c.y) * damp(10, dt), -climb * dt, climb * dt);
     c.vy += (clamp(Math.min(c.vy, (bottom - c.y) * 3), -climb, climb) - c.vy) * damp(8, dt);
   }
+  const rest = world.clearFloorAt(c.x, r * 1.5) - r;
+  if (c.y > rest) {
+    c.y = rest;
+    c.vy = Math.min(c.vy, 0);
+  }
   if (Math.abs(c.vx) > 8) c.facing = c.vx > 0 ? 1 : -1;
 
   const speed = Math.hypot(c.vx, c.vy);

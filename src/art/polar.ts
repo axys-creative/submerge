@@ -271,6 +271,7 @@ interface Berg {
 
 const BERG_PARALLAX = 0.5;
 const GROWLER_SPACING = 520;
+const PACK_SPACING = 140;
 
 /** A gentle drift for an iceberg in the swell: the bigger it is, the slower and the smaller the motion, so floes bob quickly and far while the great berg barely sways. */
 function bob(seed: number, w: number, t: number) {
@@ -300,8 +301,19 @@ function bergsAt(at: [number, number][], camX: number): Berg[] {
 const giantBerg = (giant: { x: number; half: number }): Berg => ({ x: giant.x, w: giant.half * 2, h: 300, deep: 1100, seed: 77 });
 
 /** Small lumps of floating ice riding the waves at the real waterline. */
-function growlers(left: number, right: number, giant?: { x: number; half: number }, from = 0, shelf?: { x0: number; x1: number }) {
+function growlers(left: number, right: number, giant?: { x: number; half: number }, from = 0, shelf?: { x0: number; x1: number }, pack?: { x: number; half: number; keep: number }) {
   const out: Berg[] = [];
+  if (pack) {
+    const lo = Math.max(left - 100, pack.x - pack.half);
+    const hi = Math.min(right + 100, pack.x + pack.half);
+    for (let c = Math.floor(lo / PACK_SPACING); c <= Math.floor(hi / PACK_SPACING); c++) {
+      if (hash(c, 21) < 0.15) continue;
+      const gx = c * PACK_SPACING + hash(c, 22) * PACK_SPACING;
+      if (gx < pack.x - pack.half || gx > pack.x + pack.half || Math.abs(gx - pack.keep) < 70) continue;
+      const w = 50 + hash(c, 23) * 90;
+      out.push({ x: gx, w, h: 10 + hash(c, 24) * 18, deep: w * 0.55, seed: 300 + (c & 255) });
+    }
+  }
   for (let c = Math.floor((left - 100) / GROWLER_SPACING); c <= Math.floor((right + 100) / GROWLER_SPACING); c++) {
     if (hash(c, 7) < 0.35) continue;
     const gx = c * GROWLER_SPACING + hash(c, 9) * GROWLER_SPACING;
@@ -338,8 +350,8 @@ export function drawPolarUnder(ctx: CanvasRenderingContext2D, left: number, righ
 }
 
 /** Small floes of ice riding the waves at the waterline; drawn over the ship, which sails through them. */
-export function drawPolarFloes(ctx: CanvasRenderingContext2D, left: number, right: number, t: number, shade: string, night: number, giant?: { x: number; half: number }, iceFrom = 0, shelf?: { x0: number; x1: number }) {
-  for (const g of growlers(left, right, giant, iceFrom, shelf)) {
+export function drawPolarFloes(ctx: CanvasRenderingContext2D, left: number, right: number, t: number, shade: string, night: number, giant?: { x: number; half: number }, iceFrom = 0, shelf?: { x0: number; x1: number }, pack?: { x: number; half: number; keep: number }) {
+  for (const g of growlers(left, right, giant, iceFrom, shelf, pack)) {
     ctx.save();
     ctx.translate(g.x, waveY(g.x, t) * 0.8 + 2);
     applyBob(ctx, g.seed, g.w, t);

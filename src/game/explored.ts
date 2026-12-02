@@ -7,13 +7,18 @@ export class Explored {
   readonly cells: Uint8Array;
   version = 0;
 
-  constructor(width: number, depth: number, saved = '') {
+  /** `oldWidth` is the zone's width before it was extended, so a map saved then still loads in place. */
+  constructor(width: number, depth: number, saved = '', oldWidth = width) {
     this.cols = Math.ceil(width / CELL);
     this.rows = Math.ceil(depth / CELL) + 1;
     this.cells = new Uint8Array(this.cols * this.rows);
     try {
       const bits = Uint8Array.from(atob(saved), (c) => c.charCodeAt(0));
-      for (let i = 0; i < this.cells.length && i >> 3 < bits.length; i++) this.cells[i] = (bits[i >> 3] >> (i & 7)) & 1;
+      const oldCols = Math.ceil(oldWidth / CELL);
+      const cols = bits.length === Math.ceil((oldCols * this.rows) / 8) ? oldCols : this.cols;
+      for (let i = 0; i < cols * this.rows && i >> 3 < bits.length; i++) {
+        this.cells[Math.floor(i / cols) * this.cols + (i % cols)] = (bits[i >> 3] >> (i & 7)) & 1;
+      }
     } catch {}
   }
 

@@ -86,7 +86,44 @@ function windowShine(ctx: CanvasRenderingContext2D, x: number, y: number, h: num
   ctx.stroke();
 }
 
-export function drawShip(ctx: CanvasRenderingContext2D, t: number, facing: 1 | -1 = 1, night = 0, tier = 0, oxygen = 0, alert = 0, prop = 0, propLevel = 0, skin: SkinId = 'standard') {
+/** Snow resting on the ship's roofs, deck edge, bow rail and masts. */
+function drawShipSnow(ctx: CanvasRenderingContext2D) {
+  const hullTop = (x: number) => (x <= 120 ? -26 - ((x + 140) * 12) / 260 : -38 + ((x - 120) * 4) / 52);
+  const cap = (x0: number, x1: number, edge: (x: number) => number, h: number, seed: number) => {
+    const pts: [number, number][] = [];
+    for (let x = x0; x <= x1; x += 4) {
+      const u = (x - x0) / (x1 - x0);
+      const taper = Math.min(1, Math.sin(Math.PI * u) * 3);
+      pts.push([x, edge(x) - taper * h * (0.6 + 0.4 * Math.sin(x * 0.5 + seed))]);
+    }
+    ctx.beginPath();
+    ctx.moveTo(x0, edge(x0) + 1);
+    for (const [x, y] of pts) ctx.lineTo(x, y);
+    ctx.lineTo(x1, edge(x1) + 1);
+    ctx.closePath();
+    ctx.fillStyle = '#F6FAFF';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(160,190,215,0.7)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x0 + 2, edge(x0 + 2) + 1.5);
+    for (let x = x0 + 2; x <= x1 - 2; x += 4) ctx.lineTo(x, edge(x) + 1.5);
+    ctx.stroke();
+  };
+  ctx.save();
+  ctx.lineJoin = 'round';
+  cap(-9, 35, () => -98, 5, 1);
+  cap(-29, -9, () => -80, 4, 2);
+  cap(36, 50, () => -80, 3.5, 3);
+  cap(-140, -36, hullTop, 4.5, 4);
+  cap(98, 120, hullTop, 3.5, 5);
+  cap(127, 165, (x) => hullTop(x) - 12.5, 3.5, 6);
+  cap(-122, -114, () => -112, 3, 7);
+  cap(3, 13, () => -124.5, 3, 8);
+  ctx.restore();
+}
+
+export function drawShip(ctx: CanvasRenderingContext2D, t: number, facing: 1 | -1 = 1, night = 0, tier = 0, oxygen = 0, alert = 0, prop = 0, propLevel = 0, skin: SkinId = 'standard', snow = false) {
   if (skin === 'sm13') return drawIronShip(ctx, t, facing, night, oxygen, alert, prop, propLevel);
   const c = SHIP_TIERS[tier];
   const gate = skin === 'oceangate';
@@ -334,6 +371,7 @@ export function drawShip(ctx: CanvasRenderingContext2D, t: number, facing: 1 | -
   ctx.stroke();
 
   drawShipPropeller(ctx, prop, propLevel, c.dark, c.accent);
+  if (snow) drawShipSnow(ctx);
 
   if (skin === 'oceangate' && logo.complete && logo.naturalWidth) {
     ctx.save();
@@ -2208,57 +2246,98 @@ function drawStarfish(ctx: CanvasRenderingContext2D, size: number, tint: number)
   ctx.restore();
 }
 
-function drawVent(ctx: CanvasRenderingContext2D, size: number, tint: number, t: number) {
-  const chimneys = tint > 0.5 ? [[0, 1], [26, 0.6]] : [[0, 1]];
+function drawVent(ctx: CanvasRenderingContext2D, size: number, tint: number, t: number, rockColor: string) {
+  const r = mulberry32(Math.floor(tint * 100000) + 7);
+  const count = tint < 0.34 ? 1 : tint < 0.7 ? 2 : 3;
+  const dark = r() < 0.5;
   const lit = 0.8 + 0.2 * Math.sin(t * 3 + tint * 9);
-  for (const [dx, k] of chimneys) {
-    const w = 26 * size * k;
-    const h = 46 * size * k;
-    ctx.save();
-    ctx.translate(dx * size, 4);
-    ctx.fillStyle = '#2B2F3F';
+  const spires: { dx: number; h: number; wb: number; wt: number; lean: number }[] = [];
+  for (let i = 0; i < count; i++) {
+    const main = i === 0;
+    spires.push({
+      dx: main ? 0 : (i % 2 ? 1 : -1) * (20 + r() * 14) * size,
+      h: (main ? 80 + r() * 35 : 40 + r() * 40) * size,
+      wb: (main ? 15 + r() * 6 : 11 + r() * 5) * size,
+      wt: (4 + r() * 3) * size,
+      lean: (r() - 0.5) * 16 * size,
+    });
+  }
+  spires.sort((a, b) => a.h - b.h);
+  const depth = 50 * size;
+  ctx.save();
+  ctx.fillStyle = rockColor;
+  for (let i = 0; i < count + 2; i++) {
+    const span = (22 + 16 * count) * size;
     ctx.beginPath();
-    ctx.moveTo(-w * 1.5, 0);
-    ctx.quadraticCurveTo(-w * 0.9, -h * 0.3, -w * 0.45, -h);
-    ctx.lineTo(w * 0.45, -h);
-    ctx.quadraticCurveTo(w * 0.9, -h * 0.3, w * 1.5, 0);
+    ctx.ellipse((r() - 0.5) * span * 1.6, -2 * size, (10 + r() * 10) * size, (6 + r() * 6) * size, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  let top = { x: 0, y: 0, h: 0 };
+  for (const s of spires) {
+    const N = 10;
+    const left: [number, number][] = [];
+    const right: [number, number][] = [];
+    for (let k = 0; k <= N; k++) {
+      const u = k / N;
+      const half = s.wt + (s.wb - s.wt) * Math.pow(1 - u, 1.8) + (u < 0.15 ? s.wb * 0.5 * (1 - u / 0.15) : 0);
+      const cx = s.dx + s.lean * Math.pow(u, 1.3);
+      const y = -s.h * u;
+      const bump = s.wb * 0.3 * (u < 1 ? 1 : 0.3);
+      left.push([cx - half - r() * bump, y + (r() - 0.5) * 5 * size]);
+      right.push([cx + half + r() * bump, y + (r() - 0.5) * 5 * size]);
+    }
+    const tipX = s.dx + s.lean;
+    ctx.fillStyle = rockColor;
+    ctx.beginPath();
+    ctx.moveTo(left[0][0] - s.wb * 0.3, depth);
+    for (const [x, y] of left) ctx.lineTo(x, y);
+    ctx.lineTo(tipX - s.wt * 0.3, -s.h - 4 * size);
+    ctx.lineTo(tipX + s.wt * 0.5, -s.h - 2 * size);
+    for (let k = N; k >= 0; k--) ctx.lineTo(right[k][0], right[k][1]);
+    ctx.lineTo(right[0][0] + s.wb * 0.3, depth);
     ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = 'rgba(190,120,60,0.28)';
+    ctx.fillStyle = 'rgba(0,0,0,0.2)';
     ctx.beginPath();
-    ctx.moveTo(-w * 0.45, -h);
-    ctx.quadraticCurveTo(-w * 0.9, -h * 0.3, -w * 1.1, -h * 0.12);
-    ctx.lineTo(-w * 0.5, -h * 0.5);
+    ctx.moveTo(s.dx, 0);
+    for (let k = 1; k <= N; k++) ctx.lineTo(s.dx + s.lean * Math.pow(k / N, 1.3), -s.h * (k / N));
+    for (let k = N; k >= 0; k--) ctx.lineTo(right[k][0], right[k][1]);
     ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = '#12141C';
-    ctx.beginPath();
-    ctx.ellipse(0, -h, w * 0.45, w * 0.16, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalCompositeOperation = 'lighter';
-    const glow = ctx.createRadialGradient(0, -h, 1, 0, -h, 46 * size * k);
-    glow.addColorStop(0, `rgba(255,150,60,${0.5 * lit})`);
-    glow.addColorStop(1, 'rgba(255,90,20,0)');
-    ctx.fillStyle = glow;
-    ctx.beginPath();
-    ctx.arc(0, -h, 46 * size * k, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = `rgba(255,170,80,${0.7 * lit})`;
-    ctx.beginPath();
-    ctx.ellipse(0, -h, w * 0.3, w * 0.09, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalCompositeOperation = 'source-over';
-    const rise = 190 * size * k;
-    for (let i = 0; i < 12; i++) {
-      const u = frac(t * 0.45 + i / 12 + tint * 3 + dx * 0.01);
-      const wob = Math.sin(u * 9 + i * 2.1) * (3 + 10 * u) * size;
-      ctx.fillStyle = `rgba(215,235,255,${0.55 * (1 - u)})`;
+    for (let j = 0; j < 4; j++) {
+      const u = 0.08 + r() * 0.7;
+      const k = Math.round(u * N);
+      const cx = (left[k][0] + right[k][0]) / 2 + (r() - 0.5) * (right[k][0] - left[k][0]) * 0.5;
+      ctx.fillStyle = r() < 0.6 ? 'rgba(190,130,60,0.3)' : 'rgba(230,235,225,0.16)';
       ctx.beginPath();
-      ctx.arc(wob, -h - u * rise, (1.5 + 2.6 * frac(i * 0.37 + 0.2)) * size * (0.7 + 0.5 * u), 0, Math.PI * 2);
+      ctx.ellipse(cx, -s.h * u, (2 + r() * 3) * size, (3 + r() * 5) * size, 0, 0, Math.PI * 2);
       ctx.fill();
     }
-    ctx.restore();
+    if (s.h >= top.h) top = { x: tipX, y: -s.h, h: s.h };
   }
+  ctx.globalCompositeOperation = 'lighter';
+  const glow = ctx.createRadialGradient(top.x, top.y, 1, top.x, top.y, 40 * size);
+  glow.addColorStop(0, `rgba(255,150,60,${0.4 * lit})`);
+  glow.addColorStop(1, 'rgba(255,90,20,0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(top.x, top.y, 40 * size, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalCompositeOperation = 'source-over';
+  const rise = 230 * size;
+  for (let i = 0; i < 14; i++) {
+    const u = frac(t * 0.3 + i / 14 + tint * 3);
+    const wob = Math.sin(u * 7 + i * 2.1) * (3 + 14 * u) * size;
+    const rad = (4 + 13 * u) * size;
+    const a = 0.6 * (1 - u) * Math.min(1, u * 8);
+    ctx.fillStyle = dark ? `rgba(38,40,48,${a})` : `rgba(235,242,248,${a})`;
+    for (const [ox, oy] of [[0, 0], [-0.6, 0.5], [0.6, 0.4]]) {
+      ctx.beginPath();
+      ctx.arc(top.x + wob + ox * rad, top.y - u * rise + oy * rad, rad * (ox ? 0.7 : 1), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
 }
 
 
@@ -2360,7 +2439,7 @@ function drawGiantKelp(ctx: CanvasRenderingContext2D, size: number, tint: number
   ctx.restore();
 }
 
-export function drawDeco(ctx: CanvasRenderingContext2D, kind: DecoKind, size: number, tint: number, t: number, push = 0, pale = false) {
+export function drawDeco(ctx: CanvasRenderingContext2D, kind: DecoKind, size: number, tint: number, t: number, push = 0, pale = false, ground = '#2B2F3F') {
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   if (kind === 'lungsub') {
@@ -2373,7 +2452,7 @@ export function drawDeco(ctx: CanvasRenderingContext2D, kind: DecoKind, size: nu
     return;
   }
   if (kind === 'vent') {
-    drawVent(ctx, size, tint, t);
+    drawVent(ctx, size, tint, t, ground);
     return;
   }
   if (kind === 'starfish') {

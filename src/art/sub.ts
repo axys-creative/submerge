@@ -5,6 +5,7 @@ import { drawCameraShark, drawSharkTankBack, drawSharkTankFront, SHARK_EYE, SHAR
 import { drawLostSubSkin, LOST_PORTHOLE } from './lostSub';
 import { drawChallenger, challengerPoint, challengerLamp, challengerViewport, challengerWeights, challengerBoomTips, CHALLENGER_GLASS, CHALLENGER_RIM, CHALLENGER_HOOK, CHALLENGER_BASE } from './challenger';
 import { clipOutUlyssesFront, drawUlysses, ULYSSES_SCALE, ULYSSES_WEIGHTS, ULYSSES_DOME, ULYSSES_HOOK, ULYSSES_LAMP, ULYSSES_REAR_LAMP } from './ulysses';
+import { bumperShape } from './hullOutline';
 import logoUrl from '../assets/svgs/logo-oceangate.svg';
 
 interface Plating {
@@ -31,6 +32,7 @@ logo.src = logoUrl;
 const CABIN_WIDEN = [1, 1.2];
 /** How far the hull is stretched back per cargo level; the nose stays put and everything behind the cabin moves back with it. */
 const STERN_STRETCH = [0, 12];
+export { bumperShape, hasBumpers } from './hullOutline';
 export const sternStretch = (cargo: number) => STERN_STRETCH[cargo];
 
 /** Lamp position in the sub's local space, used to aim the spotlight. */
@@ -52,11 +54,13 @@ const GATE_ORB = { x: 55.4, y: 0, r: 7 };
 /** The capsule skin's small round viewport in its dome. */
 const CAPSULE_VIEWPORT = { x: 46, y: 0 };
 /** The capsule skin's round viewport in the side of its tube. */
-export const CAPSULE_SIDE_VIEWPORT = { x: -16, y: 0 };
+export const CAPSULE_SIDE_VIEWPORT = { x: -11, y: 0 };
 /** Where the sonar sits on the tower. */
 const SONAR_MOUNT = { x: 17, y: -29 };
 /** Where the OceanGate skin's sonar sits: on the hull's top edge, above the logo near the rear. */
 const GATE_SONAR_MOUNT = { x: -30, y: -22 };
+/** Where the capsule skin's sonar sits: on the flat top of the tube just behind the fairing. */
+const CAPSULE_SONAR_MOUNT = { x: -29, y: -22 };
 /** The antenna's light. */
 export const ANTENNA = { x: 3, y: -49 };
 /** Where the crane cable attaches: on the antenna's horizontal arm, just behind the light. */
@@ -238,6 +242,22 @@ function drawCandles(ctx: CanvasRenderingContext2D, count: number) {
   }
 }
 
+/** How visible the sub's white shine marks are (1 in open air, 0 underwater). */
+export let subShine = 1;
+/** Direction of the light in the sub's own space (canvas angle: 0 is forward, -PI/2 is up). */
+export let subLight = Math.PI * 1.3;
+export const setSubShine = (k: number, angle = Math.PI * 1.3) => { subShine = k; subLight = angle; };
+
+/** A streak of shine hugging a circle's rim on the side facing the light; `span` is its length in radians. */
+function rimShine(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, span: number, width: number, alpha: number) {
+  if (subShine <= 0) return;
+  ctx.strokeStyle = `rgba(255,255,255,${alpha * subShine})`;
+  ctx.lineWidth = width;
+  ctx.beginPath();
+  ctx.arc(x, y, r, subLight - span / 2, subLight + span / 2);
+  ctx.stroke();
+}
+
 export function drawSub(ctx: CanvasRenderingContext2D, up: Loadout, t: number, prop: number, alarm = false, weights = false, crush = 0, gear?: AirGear, facing = 1, skin: SkinId = 'standard', pose = 1, lying = false, boom = 1, hatch = 0, shields = up.hull) {
   const p = PLATING[up.plating];
   const capsule = skin === 'capsule';
@@ -303,6 +323,7 @@ export function drawSub(ctx: CanvasRenderingContext2D, up: Loadout, t: number, p
     part('glass', () => drawGateDome(ctx));
     part('prop', () => drawGateThrusters(ctx));
     part('hull', () => drawGateCables(ctx));
+    part('bumpers', () => drawBumpers(ctx, skin, Math.min(up.hull, shields), E));
     part('sonar', () => rear(() => drawSonar(ctx, up.sonar, GATE_SONAR_MOUNT, () => GATE_SONAR_MOUNT.y, true)));
     ctx.restore();
     return;
@@ -356,8 +377,8 @@ export function drawSub(ctx: CanvasRenderingContext2D, up: Loadout, t: number, p
   });
 
   part('hull', () => {
-    if (!capsule) {
-      ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+    if (!capsule && subShine > 0) {
+      ctx.strokeStyle = `rgba(255,255,255,${0.6 * subShine})`;
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.moveTo(-46 - E, -12);
@@ -366,11 +387,11 @@ export function drawSub(ctx: CanvasRenderingContext2D, up: Loadout, t: number, p
     }
     runningLights(ctx, t, alarm, E, !capsule);
   });
-  part('bumpers', () => drawBumpers(ctx, Math.min(up.hull, shields), E));
+  part('bumpers', () => drawBumpers(ctx, skin, Math.min(up.hull, shields), E));
   part('lamp', () => drawLamp(ctx, up.light));
   if (up.light === 3) part('rearLamp', () => rear(() => drawRearLamp(ctx)));
-  part('sonar', () => drawSonar(ctx, up.sonar));
-  if (gear?.scrubbers) part('scrubber', () => rear(() => drawScrubber(ctx, facing)));
+  part('sonar', () => (capsule ? rear(() => drawSonar(ctx, up.sonar, CAPSULE_SONAR_MOUNT, () => CAPSULE_SONAR_MOUNT.y)) : drawSonar(ctx, up.sonar)));
+  if (gear?.scrubbers) part('scrubber', () => rear(() => (capsule ? (ctx.translate(10, 0), drawScrubber(ctx, facing)) : drawScrubber(ctx, facing))));
   if (gear?.electrolysis) part('electro', () => drawElectrolysis(ctx, t, facing));
   if (gear?.radio && !capsule) part('radio', () => drawRadioMast(ctx));
   if (gear?.candles || gear?.rack) part('candles', () => drawCandles(ctx, gear.candles));
@@ -578,7 +599,10 @@ function drawCapsuleDome(ctx: CanvasRenderingContext2D, p: Plating) {
   ctx.fillRect(30, 10, 30, 16);
   ctx.fillStyle = 'rgba(255,255,255,0.4)';
   ctx.beginPath();
-  ctx.ellipse(40, -15, 14, 3, 0.25, 0, Math.PI * 2);
+  ctx.moveTo(34, -19);
+  ctx.arc(34, 0, 19, -Math.PI / 2, -0.5);
+  ctx.quadraticCurveTo(41, -14, 34, -15);
+  ctx.closePath();
   ctx.fill();
   ctx.restore();
   ctx.strokeStyle = 'rgba(0,0,0,0.16)';
@@ -666,11 +690,7 @@ function porthole(ctx: CanvasRenderingContext2D, x: number, y: number, r: number
   ctx.beginPath();
   ctx.arc(x, y, r - 3, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,0.8)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(x, y, r - 6, Math.PI * 1.1, Math.PI * 1.5);
-  ctx.stroke();
+  rimShine(ctx, x, y, r - 6, Math.PI * 0.4, 2, 0.8);
 }
 
 function drawNoseGlass(ctx: CanvasRenderingContext2D, p: Plating, stretch: number) {
@@ -688,7 +708,7 @@ function drawNoseGlass(ctx: CanvasRenderingContext2D, p: Plating, stretch: numbe
   ctx.strokeStyle = p.band;
   ctx.lineWidth = 4;
   ctx.stroke();
-  ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+  ctx.strokeStyle = `rgba(255,255,255,${0.8 * subShine})`;
   ctx.lineWidth = 2.5;
   ctx.beginPath();
   ctx.arc(34, 0, 14, -1.35, -0.35);
@@ -775,7 +795,7 @@ function drawTower(ctx: CanvasRenderingContext2D, p: Plating) {
   ctx.lineTo(6, -20);
   ctx.closePath();
   ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+  ctx.strokeStyle = `rgba(255,255,255,${0.7 * subShine})`;
   ctx.lineWidth = 3;
   ctx.beginPath();
   ctx.moveTo(-12, -32);
@@ -839,6 +859,7 @@ const CELLS = [
   { n: 2, color: '#6BE38A' },
   { n: 3, color: '#5BC0F8' },
   { n: 4, color: '#F6C445' },
+  { n: 0, color: '#FFFFFF' },
 ];
 
 function drawBattery(ctx: CanvasRenderingContext2D, level: number, t: number, p: Plating) {
@@ -854,6 +875,15 @@ export function batteryLights(ctx: CanvasRenderingContext2D, level: number, t: n
   if (level === 3) {
     ctx.shadowColor = c.color;
     ctx.shadowBlur = 8 + Math.sin(t * 3) * 3;
+  }
+  if (level === 4) {
+    ctx.shadowColor = c.color;
+    ctx.shadowBlur = 10 + Math.sin(t * 3) * 3;
+    ctx.fillStyle = c.color;
+    rrect(ctx, -41, 22, 26, 4, 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    return;
   }
   ctx.fillStyle = c.color;
   for (let i = 0; i < c.n; i++) {
@@ -1038,38 +1068,23 @@ export function runningLights(ctx: CanvasRenderingContext2D, t: number, alarm = 
   ctx.globalAlpha = 1;
 }
 
-/** Bumper pieces in the order they are bought: the bow arc, the stern arc, then the keel bar. */
-export function drawBumperPiece(ctx: CanvasRenderingContext2D, piece: number, stretch: number) {
+/** Draws one bumper piece along the skin's own hull. */
+export function drawBumperPiece(ctx: CanvasRenderingContext2D, skin: SkinId, piece: number, stretch: number) {
+  const shape = bumperShape(skin, piece, stretch);
+  if (!shape) return;
+  ctx.save();
   ctx.strokeStyle = '#2D2F36';
-  ctx.lineWidth = piece === 2 ? 4 : 6;
+  ctx.lineWidth = shape.hw * 2;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
   ctx.beginPath();
-  if (piece === 0) ctx.arc(34, 0, 24, -0.85, 0.85);
-  else if (piece === 1) ctx.arc(-34 - stretch, 0, 24, Math.PI - 0.7, Math.PI + 0.7);
-  else {
-    ctx.moveTo(-30 - stretch, 21);
-    ctx.lineTo(24, 21);
-  }
+  shape.pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
   ctx.stroke();
+  ctx.restore();
 }
 
-/** A bumper piece's outline points, its half thickness, and the angle (repeating every `period`) at which it lies flat on the floor. */
-export function bumperShape(piece: number, stretch: number) {
-  const pts: [number, number][] = [];
-  const arc = (cx: number, a0: number, a1: number) => {
-    for (let i = 0; i <= 8; i++) {
-      const a = a0 + ((a1 - a0) * i) / 8;
-      pts.push([cx + Math.cos(a) * 24, Math.sin(a) * 24]);
-    }
-  };
-  if (piece === 0) arc(34, -0.85, 0.85);
-  else if (piece === 1) arc(-34 - stretch, Math.PI - 0.7, Math.PI + 0.7);
-  else for (let i = 0; i <= 6; i++) pts.push([-30 - stretch + (54 + stretch) * (i / 6), 21]);
-  const center: [number, number] = [pts.reduce((a, q) => a + q[0], 0) / pts.length, pts.reduce((a, q) => a + q[1], 0) / pts.length];
-  return { pts, center, hw: piece === 2 ? 2 : 3, flat: piece === 0 ? Math.PI / 2 : piece === 1 ? -Math.PI / 2 : 0, period: Math.PI };
-}
-
-function drawBumpers(ctx: CanvasRenderingContext2D, level: number, stretch: number) {
-  for (let i = 0; i < level; i++) drawBumperPiece(ctx, i, stretch);
+function drawBumpers(ctx: CanvasRenderingContext2D, skin: SkinId, level: number, stretch: number) {
+  for (let i = 0; i < level; i++) drawBumperPiece(ctx, skin, i, stretch);
 }
 
 const LAMPS = [

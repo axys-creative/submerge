@@ -11,8 +11,14 @@ const FLAKES = Array.from({ length: 190 }, () => ({ x: rng(), p: rng(), s: rng()
 /** Width in world px of the strip of sky the drops are spread over; it repeats sideways. */
 const FIELD = 2600;
 
-/** Screen x in canvas px of a drop at share `u` of the field: it sits in the world, so it only moves with the camera, and zooming scales its distance from the screen's center instead of jumping. */
-const screenX = (u: number, camX: number, k: number, w: number) => ((((u * FIELD - camX + FIELD / 2) % FIELD) + FIELD) % FIELD - FIELD / 2) * k + w / 2;
+/** Calls `at` for every on-screen repeat of a drop at share `u` of the field. Drops sit in the world, so zooming scales their distance from the screen's center instead of making them jump. */
+function acrossView(u: number, camX: number, k: number, w: number, at: (x: number, tile: number) => void) {
+  const half = (w / 2 + 80) / k;
+  for (let tile = Math.ceil((camX - half) / FIELD - u); (tile + u) * FIELD <= camX + half; tile++) {
+    at(((tile + u) * FIELD - camX) * k + w / 2, tile);
+  }
+}
+const wrap = (v: number, span: number) => ((v % span) + span) % span;
 const hash = (n: number) => {
   const v = Math.sin(n * 127.1) * 43758.5453;
   return v - Math.floor(v);
@@ -55,10 +61,12 @@ export function drawRainFall(ctx: CanvasRenderingContext2D, w: number, h: number
     ctx.beginPath();
     for (let i = first; i < first + n; i++) {
       const d = DROP[i];
-      const y = ((t * L.speed * dpr + d.p * span) % span) - len;
-      const x = screenX(d.x, camX, k, w) + (y / span) * 30;
-      ctx.moveTo(x - len * 0.18, y - len);
-      ctx.lineTo(x, y);
+      acrossView(d.x, camX, k, w, (sx, tile) => {
+        const y = wrap(t * L.speed * dpr + (d.p + tile * 0.37) * span, span) - len;
+        const x = sx + (y / span) * 30;
+        ctx.moveTo(x - len * 0.18, y - len);
+        ctx.lineTo(x, y);
+      });
     }
     ctx.stroke();
   }
@@ -100,11 +108,13 @@ export function drawSnowFall(ctx: CanvasRenderingContext2D, w: number, h: number
   const span = h + 20 * dpr;
   for (const f of FLAKES) {
     const speed = (22 + f.s * 26) * dpr;
-    const y = (t * speed + f.p * span) % span - 10 * dpr;
-    const x = screenX(f.x, camX, k, w) + Math.sin(t * 0.7 + f.p * 20) * 14 * dpr;
-    ctx.beginPath();
-    ctx.arc(x, y, (0.8 + f.s * 1.3) * dpr, 0, Math.PI * 2);
-    ctx.fill();
+    acrossView(f.x, camX, k, w, (sx, tile) => {
+      const y = wrap(t * speed + (f.p + tile * 0.37) * span, span) - 10 * dpr;
+      const x = sx + Math.sin(t * 0.7 + f.p * 20) * 14 * dpr;
+      ctx.beginPath();
+      ctx.arc(x, y, (0.8 + f.s * 1.3) * dpr, 0, Math.PI * 2);
+      ctx.fill();
+    });
   }
   ctx.restore();
 }

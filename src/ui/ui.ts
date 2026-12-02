@@ -68,6 +68,7 @@ const ZONE_DIST_KEY = "submerge.zone-distance.v1";
 const UI_SCALE_KEY = "submerge.ui-scale.v2";
 const TOUCH_HIDDEN_KEY = "submerge.touch-hidden.v1";
 const MAP_POS_KEY = "submerge.map-pos.v1";
+const defaultMapCenter = () => matchMedia("(pointer: coarse)").matches;
 const DEPTH_POS_KEY = "submerge.depth-pos.v1";
 const UI_SCALE_OLD_KEY = "submerge.ui-scale.v1";
 const UI_GROUPS = [
@@ -372,7 +373,7 @@ export class UI {
       const old = Number(localStorage.getItem(UI_SCALE_OLD_KEY));
       for (const { id } of UI_GROUPS) this.setUiScale(id, saved?.[id] ?? (old || 100), false);
     } catch {}
-    let mapCenter = matchMedia("(orientation: landscape) and (max-height: 520px) and (pointer: coarse)").matches;
+    let mapCenter = defaultMapCenter();
     try {
       const pos = localStorage.getItem(MAP_POS_KEY);
       if (pos) mapCenter = pos === "center";
@@ -1263,7 +1264,7 @@ export class UI {
       <div class="card tip-card" style="top:${r.bottom - host.top + pad + 14}px">
         <h2>Trash tracker</h2>
         <p>This is where we keep count of the trash we've gathered in each zone. Clear it all for a thank-you gift!</p>
-        <div class="row"><button class="btn big" data-act="close" data-autofocus>Got it</button></div>
+        <div class="row"><button class="btn small" data-act="close" data-autofocus>Got it</button></div>
       </div>`,
       "tip-overlay",
     );
@@ -2102,7 +2103,7 @@ export class UI {
         try {
           localStorage.removeItem(MAP_POS_KEY);
         } catch {}
-        this.setMapCenter(matchMedia("(orientation: landscape) and (max-height: 520px) and (pointer: coarse)").matches, false);
+        this.setMapCenter(defaultMapCenter(), false);
       }
       const devBtn = target.closest<HTMLElement>("#dev-mode");
       if (devBtn) {
@@ -2212,7 +2213,10 @@ export class UI {
       if (act === "close") this.close();
       if (act === "sell") {
         const v = this.game.sellAll();
-        if (v) this.toast(`Sold your haul for ${money(v)}`);
+        if (v) {
+          this.game.audio.play("sell");
+          this.toast(`Sold your haul for ${money(v)}`);
+        }
         this.renderShop();
       }
       if (act === "claimGift") {
@@ -2304,7 +2308,7 @@ export class UI {
         ],
         { duration: 700, delay: 150, easing: "cubic-bezier(0.2, 0.8, 0.3, 1.2)", fill: "backwards" },
       );
-    }, 1500);
+    }, 1000);
   }
 
   private renderShop() {
@@ -2353,14 +2357,16 @@ export class UI {
           const next = def.levels[lvl + 1];
           const pips = def.levels.map((_, i) => `<i class="${i <= lvl ? "on" : ""}"></i>`).join("");
           const stock = stockAt(id, g.save.stock[id], g.save.zone, this.shopIsland);
-          const soldOut = !!next && stock.open < 0;
-          const action = soldOut
+          const soldOut = !!next && (!!next.found || stock.open < 0);
+          const action = next?.found
+            ? `<span class="muted">${esc(next.found)}</span>`
+            : soldOut
             ? `<button class="btn small" disabled>Buy ${money(next.cost)}</button> <span class="muted">Sold out here</span>`
             : next
               ? `<button class="btn small" data-act="buy" data-id="${id}" ${g.save.money < next.cost ? "disabled" : ""}>Buy ${money(next.cost)}</button> <span class="muted">${stock.left} in stock here</span>`
               : `<span class="maxed-tag">Maxed out</span>`;
           return `<div class="upg ${next ? "" : "maxed"}${!next || soldOut ? " sold" : ""}" data-id="${id}" tabindex="-1">
-        ${soldOut || !next ? `<span class="sold-banner">Sold out</span>` : ""}
+        ${(soldOut && !next?.found) || !next ? `<span class="sold-banner">Sold out</span>` : ""}
         <div class="upg-head"><h3>${def.title}</h3><div class="pips">${pips}</div></div>
         ${next ? `<p class="upg-next"><b>${esc(next.name)}</b> · ${esc(next.gain ?? next.effect)}</p>` : `<p class="upg-next">${esc(def.blurb)}</p>`}
         <p class="upg-now">Current: ${esc(now.name)} · ${esc(now.effect)}</p>

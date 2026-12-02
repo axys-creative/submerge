@@ -1,21 +1,22 @@
 import type { Game } from '../game/game';
 import { allAchievementsEarned } from '../game/save';
-import { ZONES } from '../data/zones';
+import { ZONES, VESSEL_ICE } from '../data/zones';
 import type { WreckKind } from '../data/zones';
 import { RADIO_FX_SWITCH, SHIP_MARGIN, ISLAND_WIDTH, COCKPIT_MIN, FLICKER_TIME, IMPLODE_COLLAPSE, PX_PER_M, SONAR_RING_SPEED, SHARK_SONAR_RANGE, SUB_DOCK_OFFSET, SWALLOW_CLOSE, CRACK_TIME, HOOK_DROP } from '../config';
-import { STATS } from '../data/upgrades';
+import { STATS, UPGRADES } from '../data/upgrades';
 import { ITEMS } from '../data/items';
 import { CATALOG } from '../data/catalog';
 import { buoyLabel, routesFrom, PORTALS } from '../data/routes';
 import { ULYSSES_DOME, ULYSSES_LIGHT_RGB, ULYSSES_GLOW_X, ULYSSES_GLOW_R, drawUlyssesLamps, drawUlyssesCage, clipOutUlyssesFront } from '../art/ulysses';
-import { batteryLights, crumplePiece, drawSub, drawBumperPiece, pieceScale, drawWeight, glassGlow, drawGlassCracks, runningLights, sternStretch, anchorFor, lampFor, rearLampFor, challengerBoomTips, challengerViewport, CAPSULE_SIDE_VIEWPORT, COCKPIT, REAR_LAMP } from '../art/sub';
+import { batteryLights, crumplePiece, drawSub, setSubShine, drawBumperPiece, pieceScale, drawWeight, glassGlow, drawGlassCracks, runningLights, sternStretch, anchorFor, lampFor, rearLampFor, challengerBoomTips, challengerViewport, CAPSULE_SIDE_VIEWPORT, COCKPIT, REAR_LAMP } from '../art/sub';
 import { drawIslandGulls } from '../art/gulls';
 import { propWake, SHIP_PROP_WAKE } from '../art/sub';
 import { drawSharkTankBack, drawSharkTankFront } from '../art/hammerhead';
 import { drawBoostSwirl } from '../art/swirl';
 import { ULYSSES_SCALE } from '../art/ulysses';
+import { drawVessel, drawIceChunk, drawVesselCrust } from '../art/vessel';
 import { drawShip, drawIsland, dockPoles, drawCloud, cloudShape, drawBuoy, drawPortal, drawPortalStone, drawWreck, drawDeco, CRANE_TIP, SHIP_LAMPS } from '../art/scenery';
-import { drawRig, RIG_LAMPS, RIG_RISER } from '../art/rig';
+import { drawRig, drawRigGlow, RIG_LAMPS, RIG_REACH, RIG_RISER } from '../art/rig';
 import { BACKGROUND_KINDS, CREATURE_EXTENT, anglerRelSize } from '../data/creatures';
 import { drawCreature, drawLureBulb, anglerLure, lureGlow, leviathanGlows, drawLeviathanGlows } from '../art/creatures';
 import { drawItem, drawSparkle } from '../art/items';
@@ -161,6 +162,8 @@ const fadeIn = (range: [number, number] | undefined, x: number) => {
 
 /** Height of the sky above the waterline, in world px; matches the view at the surface. */
 const SKY_HEIGHT = 400;
+/** Depth of the extra cloud layer above the usual sky in the oil rig's zone, in screen units. */
+const RIG_HIGH_CLOUDS = 220;
 
 /** How strong the water's wash is at each depth in px (10 px is 1 m); it reaches zero at the deepest sea floor. */
 const WASH_STOPS: [number, number][] = [[0, 0.55], [30, 0.4], [100, 0.3], [300, 0.2], [1000, 0.1]];
@@ -319,9 +322,12 @@ export function renderScene(g: Game) {
   ctx.fillRect(0, 0, g.canvas.width, g.canvas.height);
   ctx.setTransform(k, 0, 0, k, ox, oy);
 
+  /** In the oil rig's zone the sky keeps one size on screen, so the camera pulling back only reveals more of it. */
+  const steadySky = !intro && !!def.rig;
+
   // Sky
   if (top < 20) {
-    const sky = ctx.createLinearGradient(0, -SKY_HEIGHT, 0, 0);
+    const sky = ctx.createLinearGradient(0, -SKY_HEIGHT / (steadySky ? view.zoom : 1), 0, 0);
     const gloom = mixColor('#8E99A6', '#141A2A', night);
     sky.addColorStop(0, mixColor(mixColor(mixColor(def.sky[0], '#F28BA0', warm * 0.3), '#060B2A', night), gloom, rain * 0.8));
     sky.addColorStop(1, mixColor(mixColor(mixColor(def.sky[1], '#FFA070', warm * 0.55), '#1C2C68', night), gloom, rain * 0.7));
@@ -333,16 +339,19 @@ export function renderScene(g: Game) {
     ctx.save();
     ctx.setTransform(k0, 0, 0, k0, 0, oy);
     const skyW = g.canvas.width / k0;
-    const skyH = SKY_HEIGHT * view.zoom;
+    const skyH = SKY_HEIGHT * (steadySky ? 1 : view.zoom);
 
     if (night > 0 || space) {
       ctx.fillStyle = '#FFFFFF';
-      (space ? STARS.slice(0, 22) : STARS).forEach((st) => {
-        ctx.globalAlpha = (space ? 1 : night * clear) * (0.55 + 0.45 * Math.sin(t * 2 + st.p));
-        ctx.beginPath();
-        ctx.arc(st.x * skyW, -st.y * SKY_HEIGHT * 0.95, st.r, 0, Math.PI * 2);
-        ctx.fill();
-      });
+      const band = SKY_HEIGHT * 0.95;
+      for (let b = 0; b * band < oy / k0; b++) {
+        (space ? STARS.slice(0, 22) : STARS).forEach((st) => {
+          ctx.globalAlpha = (space ? 1 : night * clear) * (0.55 + 0.45 * Math.sin(t * 2 + st.p + b));
+          ctx.beginPath();
+          ctx.arc(((st.x + b * 0.37) % 1) * skyW, -(st.y + b) * band, st.r, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      }
       ctx.globalAlpha = 1;
     }
 
@@ -393,13 +402,15 @@ export function renderScene(g: Game) {
 
     const cloudColor = mixColor(mixColor('#FFFFFF', '#46567F', night * 0.85), mixColor('#7C8795', '#222B40', night), rain * 0.85);
     const span = skyW + 900;
-    for (let i = 0; i < (space ? 0 : 14); i++) {
-      if (i >= 9 && rain <= 0.02) break;
-      ctx.globalAlpha = i < 9 ? 1 : clamp(rain * 1.5, 0, 1);
+    for (let i = 0; i < (space ? 0 : steadySky ? 26 : 14); i++) {
+      const rainOnly = i >= 9 && i < 14;
+      if (rainOnly && rain <= 0.02) continue;
+      ctx.globalAlpha = rainOnly ? clamp(rain * 1.5, 0, 1) : 1;
       const shape = cloudShape(i);
       const x = -450 + ((((i * 610 - cam.x * 0.3 + t * (5 + (i % 3) * 2)) % span) + span) % span);
       ctx.save();
-      ctx.translate(x, (-340 + shape.height * 140) * (skyH / SKY_HEIGHT));
+      const y = i < 14 ? (-340 + shape.height * 140) * (skyH / SKY_HEIGHT) : -SKY_HEIGHT - ((i * 0.618) % 1) * RIG_HIGH_CLOUDS;
+      ctx.translate(x, y);
       drawCloud(ctx, i, cloudColor);
       ctx.restore();
     }
@@ -477,7 +488,7 @@ export function renderScene(g: Game) {
     }
   }
 
-  if (def.rig && inView(def.rig.x, 800) && !space) {
+  if (def.rig && inView(def.rig.x, RIG_REACH) && !space) {
     const rx = def.rig.x;
     ctx.save();
     ctx.translate(rx, 0);
@@ -602,7 +613,7 @@ export function renderScene(g: Game) {
       const buried = d.kind === 'rock' && d.phase < 5;
       ctx.save();
       ctx.translate(d.x, d.y + 2 + (buried ? 10 * d.size : 0));
-      drawDimmed(ctx, world.atMouth(d.x, d.y), (c) => drawDeco(c, d.kind, d.size, d.tint, t, buried ? 0 : d.push, space));
+      drawDimmed(ctx, world.atMouth(d.x, d.y), (c) => drawDeco(c, d.kind, d.size, d.tint, t, buried ? 0 : d.push, space, mixColor(def.ground[0], def.ground[1], clamp(d.y / world.floorMax, 0, 1))));
       ctx.restore();
     }
     const nearPlank = (it: (typeof world.items)[number]) => world.deco.some((d) => d.kind === 'plank' && Math.abs(d.x - it.x) < 220 && Math.abs(d.y - it.y) < 220);
@@ -748,6 +759,50 @@ export function renderScene(g: Game) {
     ctx.restore();
   }
 
+  const vessel = world.def.polar?.vessel;
+  if (vessel && !intro && inView(vessel.x)) {
+    const vb = waveY(vessel.x, t);
+    ctx.save();
+    ctx.translate(vessel.x, vb);
+    ctx.rotate(Math.sin(t * 0.8 + 1) * 0.016);
+    drawVessel(ctx, t, lampNight);
+    const iced = Math.max(0, 1 - g.save.vesselIce.length / VESSEL_ICE.length);
+    if (iced > 0) drawVesselCrust(ctx, iced);
+    ctx.restore();
+    for (const c of g.iceChunks()) {
+      ctx.save();
+      ctx.translate(c.x, c.y + vb);
+      ctx.rotate(c.rot);
+      ctx.globalAlpha = c.alpha;
+      drawIceChunk(ctx, c.r, c.i + 1);
+      ctx.restore();
+    }
+    const visit = g.vesselVisit;
+    const tipX = vessel.x + CRANE_TIP.x;
+    const tipY = vb + CRANE_TIP.y;
+    const anchor = anchorFor(g.save.skin, 1, false);
+    const cos = Math.cos(g.sub.tilt);
+    const sin = Math.sin(g.sub.tilt);
+    const hookX = visit ? g.sub.x + g.sub.facing * (anchor.x * cos - anchor.y * sin) : tipX;
+    const hookY = visit ? g.sub.y + anchor.x * sin + anchor.y * cos : tipY + 18;
+    const k = visit ? visit.hook : 0;
+    const hx = lerp(tipX, hookX, k);
+    const hy = lerp(tipY + 18, hookY, k);
+    ctx.strokeStyle = '#2B3A67';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(tipX, tipY);
+    ctx.lineTo(hx, hy);
+    ctx.stroke();
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(hx, hy + 3, 3.5, 0, Math.PI * 2);
+    ctx.moveTo(hx, hy + 6.5);
+    ctx.lineTo(hx, hy + 11);
+    ctx.arc(hx + 6, hy + 11, 6, Math.PI, -Math.PI * 0.3, true);
+    ctx.stroke();
+  }
+
   // Ship and sub
   const bob = g.shipBob;
   const s = g.sub;
@@ -792,7 +847,7 @@ export function renderScene(g: Game) {
     ctx.scale(g.ship.facing, 1);
     ctx.rotate(Math.sin(t * 0.9) * 0.02 + g.shipPitch);
     { const w = SHIP_PROP_WAKE(g.up.propeller); drawBoostSwirl(ctx, t, g.boost, w.x, w.h, 1, w.y); }
-    drawShip(ctx, t, g.ship.facing, lampNight, Math.min(g.owned.plating, g.owned.oxygen), g.owned.oxygen, g.treasureAlert, g.shipProp, g.up.propeller, g.save.skin);
+    drawShip(ctx, t, g.ship.facing, lampNight, Math.min(g.owned.plating, g.owned.oxygen), g.owned.oxygen, g.treasureAlert, g.shipProp, g.up.propeller, g.save.skin, !!def.polar);
     ctx.restore();
   }
 
@@ -919,6 +974,12 @@ export function renderScene(g: Game) {
       const turn = Math.atan2(kv * (dy / (sp || 1)), -(1 - kv) + kv * (dx / (sp || 1)));
       drawBoostSwirl(ctx, t, g.subSwirl, w.x * k, w.h, k, 0, turn - Math.PI, (kv * s.vy) / (sp || 1));
     }
+    const lightA = Math.sin(sunAngle) > 0 ? sunAngle : sunAngle + Math.PI;
+    const lightK = space ? 0 : clamp(Math.sin(lightA) * 4, 0, 1) * (lightA === sunAngle ? 1 : 0.5) * clear;
+    const lx = -Math.cos(lightA) * s.facing;
+    const ly = -Math.sin(lightA);
+    const tl = g.mode === 'docked' ? 0 : s.tilt;
+    setSubShine((g.mode === 'docked' ? 1 : clamp(1 - (s.y + 10) / 40, 0, 1)) * lightK, Math.atan2(lx * Math.sin(-tl) + ly * Math.cos(-tl), lx * Math.cos(-tl) - ly * Math.sin(-tl)));
     drawSub(ctx, g.up, t, g.isShark ? g.sharkPhase : s.prop, g.warning, g.weightsOn, crush, { candles: g.candlesLeft, rack: g.gear.candles > 0, scrubbers: g.gear.scrubbers, electrolysis: g.gear.electrolysis, radio: g.gear.radio }, s.facing, g.save.skin, g.subPose, g.mode === 'docked', g.boomOut, g.hatch, g.sub.hull);
     if (g.crack !== null) drawGlassCracks(ctx, Math.min(1, g.crack / CRACK_TIME), g.save.skin);
     ctx.restore();
@@ -929,6 +990,7 @@ export function renderScene(g: Game) {
     drawSharkTankFront(ctx, g.hatch);
     ctx.restore();
   }
+  if (g.distressFx > 0 && g.mode === 'docked') drawStaticBolts(ctx, g.ship.x + g.ship.facing * 20, bob - 150, t, 40, 24, 4);
   if (g.radioFx >= 0 && !im) {
     const fx = g.radioFx;
     if (fx < RADIO_FX_SWITCH) drawStaticBolts(ctx, s.x, subY, t, 58, 28, 4);
@@ -948,7 +1010,7 @@ export function renderScene(g: Game) {
     ctx.scale(b.facing, 1);
     ctx.rotate(b.tilt + b.rot);
     ctx.translate(-b.cx, -b.cy);
-    drawBumperPiece(ctx, b.piece, b.stretch);
+    drawBumperPiece(ctx, b.skin, b.piece, b.stretch);
     ctx.restore();
   }
   for (const d of g.debris) {
@@ -1026,7 +1088,14 @@ export function renderScene(g: Game) {
     ctx.fillRect(left - 20, top - 20, W + 40, 50 - top);
   }
 
-  if (def.polar && top < 900) drawPolarFloes(ctx, left, right, t, water1, night, def.polar.giant, def.polar.iceFrom, def.polar.shelf);
+  if (def.rig && night > 0.05 && top < 20 && inView(def.rig.x, RIG_REACH)) {
+    ctx.save();
+    ctx.translate(def.rig.x, 0);
+    drawRigGlow(ctx, t, night);
+    ctx.restore();
+  }
+
+  if (def.polar && top < 900) drawPolarFloes(ctx, left, right, t, water1, night, def.polar.giant, def.polar.iceFrom, def.polar.shelf, def.polar.vessel && { x: def.polar.vessel.x, half: 1100, keep: def.polar.vessel.x + SUB_DOCK_OFFSET });
 
   // Front wave band: water washes over everything, strongest at the surface and thinning out all the way to the sea floor
   const waveHaze = () => {
@@ -1205,8 +1274,8 @@ export function renderScene(g: Game) {
   for (const b of shipBeams) {
     lights.push({ x: b.x, y: b.y, r: SHIP_BEAM_RANGE, angle: b.angle, spread: SHIP_BEAM_SPREAD, a: lampNight });
   }
-  if (def.rig && inView(def.rig.x, 400)) for (const ly of RIG_LAMPS) lights.push({ x: def.rig.x + RIG_RISER, y: ly, r: 300, a: 0.9 });
-  for (const d of world.deco) if (d.kind === 'vent' && inView(d.x, 200)) lights.push({ x: d.x, y: d.y - 40 * d.size, r: 170 * d.size, a: 0.85 });
+  if (def.rig && inView(def.rig.x + RIG_RISER, 300)) for (const ly of RIG_LAMPS) lights.push({ x: def.rig.x + RIG_RISER, y: ly, r: 300, a: 0.9 });
+  for (const d of world.deco) if (d.kind === 'vent' && inView(d.x, 200)) lights.push({ x: d.x, y: d.y - 90 * d.size, r: 170 * d.size, a: 0.85 });
   const beastGlows: ReturnType<typeof leviathanGlows> = [];
   for (const c of world.creatures) {
     if (!inView(c.x) && c.kind !== 'leviathan') continue;
@@ -1585,21 +1654,19 @@ export function renderScene(g: Game) {
   }
   if (g.speech.length && (diving || g.mode === 'docked')) {
     const u = view.ui * view.dpr;
-    const baseX = (diving ? s.x + s.facing * 66 : g.ship.x + g.ship.facing * 74) * k + ox;
-    const baseY = (diving ? s.y - 8 : bob - 58) * k + oy;
     ctx.font = `500 ${14 * u}px Fredoka, Nunito, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
+    const drawGroup = (list: typeof g.speech, baseX: number, baseY: number, face: number) => {
     let stack = 0;
-    g.speech.forEach((b, i) => {
+    list.forEach((b, i) => {
       const pop = Math.min(1, b.age / 0.2);
       ctx.globalAlpha = Math.min(pop, b.life / 0.4);
       const lines = wrapBubble(b.text);
       const w = Math.max(...lines.map((l) => richWidth(ctx, l, u))) + 62 * u;
       const h = (54 + (lines.length - 1) * 20) * u;
       const r = 14 * u;
-      const face = diving ? s.facing : g.ship.facing;
       const shift = face * (w / 2 - r + 14 * u);
       const cx = Math.min(cw - w / 2 - 8 * u, Math.max(w / 2 + 8 * u, baseX + shift));
       const cy = baseY - 29 * u - stack - h / 2;
@@ -1622,8 +1689,8 @@ export function renderScene(g: Game) {
       ctx.arcTo(x1, y1, x1 - r, y1, r);
       if (i === 0) {
         const tx = face * -(w / 2 - r - 8 * u);
-        const dx = baseX - cx - tx;
-        const dy = baseY - cy - y1;
+        const dx = clamp(baseX - cx - tx, -26 * u, 26 * u);
+        const dy = Math.max(baseY - cy - y1, 20 * u);
         const len = Math.hypot(dx, dy) || 1;
         ctx.lineTo(tx + 8 * u, y1);
         ctx.lineTo(tx + (dx / len) * 20 * u, y1 + (dy / len) * 20 * u);
@@ -1644,7 +1711,47 @@ export function renderScene(g: Game) {
       lines.forEach((l, li) => drawRich(ctx, l, 8 * u - (w - 62 * u) / 2 + richWidth(ctx, l, u) / 2, (1 + (li - (lines.length - 1) / 2) * 20) * u, u, t, ctx.fillStyle as string, { press: true }));
       ctx.restore();
     });
+    };
+    drawGroup(
+      g.speech.filter((b) => !b.from),
+      (diving ? s.x + s.facing * 66 : g.ship.x + g.ship.facing * 74) * k + ox,
+      (diving ? s.y - 8 : bob - 58) * k + oy,
+      diving ? s.facing : g.ship.facing,
+    );
+    if (!diving) drawGroup(g.speech.filter((b) => b.from === 'edge'), cw + 40 * u, (bob - 58) * k + oy - 90 * u, -1);
+    const vx = world.def.polar?.vessel?.x;
+    if (diving && vx !== undefined && Math.abs(vx - g.cam.x) < view.w / 2 + 100) drawGroup(g.speech.filter((b) => b.from === 'vessel'), (vx - 60) * k + ox, (waveY(vx, t) - 110) * k + oy, -1);
     ctx.globalAlpha = 1;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+  }
+  if (g.vesselVisit?.unlock && g.vesselVisit.paid) {
+    const u = view.ui * view.dpr;
+    const v = g.vesselVisit;
+    const a = Math.min(1, (v.t - 2.6) / 0.4) * Math.min(1, (6.8 - v.t) / 0.5);
+    const w = 330 * u;
+    const h = 120 * u;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, a);
+    ctx.translate(cw / 2, ch * 0.22);
+    ctx.fillStyle = mixColor('#FFFFFF', '#0E1838', g.uiDark);
+    ctx.strokeStyle = '#6CC5F0';
+    ctx.lineWidth = 3 * u;
+    ctx.beginPath();
+    ctx.roundRect(-w / 2, -h / 2, w, h, 18 * u);
+    ctx.fill();
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#3FA7DD';
+    ctx.font = `700 ${13 * u}px Fredoka, Nunito, sans-serif`;
+    ctx.fillText('NEW BATTERY UNLOCKED', 0, -36 * u);
+    ctx.fillStyle = mixColor('#14245A', '#E8EEFF', g.uiDark);
+    ctx.font = `700 ${34 * u}px Fredoka, Nunito, sans-serif`;
+    ctx.fillText(UPGRADES.battery.levels[4].name, 0, -2 * u);
+    ctx.font = `500 ${14 * u}px Fredoka, Nunito, sans-serif`;
+    ctx.fillText(UPGRADES.battery.levels[4].effect, 0, 34 * u);
+    ctx.restore();
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
   }

@@ -1,6 +1,7 @@
 import { Explored } from "./explored";
+import { RIG_BIT_HEIGHT, RIG_RISER } from "../art/rig";
 import { BONE_KINDS, type BoneKind } from "../art/bones";
-import { debrisColors, sternStretch, bumperShape } from "../art/sub";
+import { debrisColors, sternStretch, bumperShape, hasBumpers } from "../art/sub";
 import { kelpHeight } from "../art/scenery";
 import { Input } from "./input";
 import { World, FLOOR_SLOT, CHEST_SLOT, MAX_SLOPE, type Creature, type ItemInst } from "./world";
@@ -8,13 +9,13 @@ import { updateWreckFx } from "./wreckfx";
 import { updateCreature } from "./creatures";
 import { DAY_SECONDS, NOON, START_DAY, daylight } from "../render/daylight";
 import { rainAt } from "../render/weather";
-import { AudioManager } from "./audio";
+import { AudioManager, RIG_DIM_GAIN } from "./audio";
 import { allAchievementsEarned, fullyUpgraded, loadSave, newSave, writeSave, type GearToggle, type SaveData, type SwitchMode } from "./save";
 import { GEAR, TRASH_GIFTS, STATS, UPGRADES, UPGRADE_ORDER, WEIGHTS, stockAt, type GearId, type Loadout, type UpgradeId } from "../data/upgrades";
 import { ULYSSES_REACH, ULYSSES_TAIL, ULYSSES_WEIGHTS } from "../art/ulysses";
 import { weightMounts, WEIGHT_Y, GATE_THRUSTER_BUBBLES, challengerBase, challengerWeights } from "../art/sub";
 import { ITEMS, ITEM_KINDS, REGROW_KINDS, type ItemKind } from "../data/items";
-import { ZONES, type WreckKind } from "../data/zones";
+import { ZONES, VESSEL_ICE, type WreckKind } from "../data/zones";
 import { SKINS, SHARK_DEPTH_RATING, CAPSULE_DEATHS, ULYSSES_ZONE, ULYSSES_UNLOCKABLE, ULYSSES_DIVE_ZOOM, ULYSSES_DEPTH_RATING, CHALLENGER_DEPTH_RATING, type SkinId } from "../data/skins";
 import { CREATURES, CREATURE_EXTENT, ORCA_TILT, creatureRadius, whalePitch, type CreatureKind } from "../data/creatures";
 import { BESTIARY } from "../data/bestiary";
@@ -255,6 +256,15 @@ const KELP_SHIP_GAP = 10;
 const SHIP_HALF_LENGTH = 150;
 /** How far from an iceberg's edge the ship stops, in px. */
 const ICE_STOP = 175;
+const VESSEL_DOCK_RANGE = 70;
+const ICE_DRIFT_SPEED = 70;
+const ICE_DRIFT_TAU = 2;
+const ICE_DRIFT_CRAWL = 8;
+const VESSEL_HOOK_IN = 1;
+const VESSEL_HOIST = 1.6;
+const VESSEL_HOLD = 2.2;
+const VESSEL_LOWER = 1.4;
+const VESSEL_HOOK_OUT = 0.6;
 const CLAW_REACH = 50;
 const CLAW_EXTEND = 0.45;
 const CLAW_GRAB = 0.3;
@@ -306,7 +316,20 @@ const RADIO_BOOST_STOP = 1500;
 const EXTRA_GROW_SECONDS = 60;
 
 const SHIP_ZOOM_RATE = 0.7;
+/** How far above the waterline the camera centers beside the oil rig, as a share of the view height, to fit the whole platform. */
+const RIG_CAMERA_LIFT = 0.35;
+/** World px of height above the waterline that the oil rig takes up. */
+const RIG_HEIGHT = 1880;
 const PORTAL_EARSHOT = 2500;
+/** Px from the oil rig's riser or bit where their hums start to be heard, and where they are at full volume. */
+const RIG_HUM_EARSHOT = 4100;
+const RIG_HUM_FULL = 150;
+/** Px west of the oil rig where the music is gone (it is gone everywhere east of it), and the stretch beyond that over which it turns down. */
+const RIG_MUSIC_SILENT = 10000;
+const RIG_MUSIC_FADE = 2000;
+/** Bits of grit the drill throws up each second, and how near in px the sub has to be for them to be made. */
+const DRILL_DEBRIS_RATE = 45;
+const DRILL_DEBRIS_RANGE = 2000;
 const UNLOCK_NOTE_DELAY = 5;
 const POSE_RISE = 0.3;
 /** How fast the Challenger's booms swing out or in, as fractions of a full swing per second. */
@@ -388,7 +411,7 @@ export class Game {
   private lowAir = false;
   private lowBattery = false;
   /** Short messages shown over the sub, newest first. */
-  speech: { text: string; color: string; life: number; age: number; key?: string }[] = [];
+  speech: { text: string; color: string; life: number; age: number; key?: string; from?: "edge" | "vessel" }[] = [];
   flicker = 0;
   warning = false;
   /** 0..1, how strongly the ship's mast light signals valuable treasure below. */
@@ -509,7 +532,7 @@ export class Game {
     life: number;
   }[] = [];
   /** Bumpers knocked off by hits, tumbling down in the water. */
-  lostBumpers: { piece: number; x: number; y: number; tilt: number; facing: number; stretch: number; vx: number; vy: number; rot: number; vr: number; cx: number; cy: number; rest: boolean; settle: number }[] = [];
+  lostBumpers: { skin: SkinId; piece: number; x: number; y: number; tilt: number; facing: number; stretch: number; vx: number; vy: number; rot: number; vr: number; cx: number; cy: number; rest: boolean; settle: number }[] = [];
   private electrolysisOn = false;
   private spotted = new Set<string>();
   /** Kinds of animal the player can actually see this frame, worked out when the scene is drawn. */
@@ -519,6 +542,17 @@ export class Game {
   /** The Crimson Sea monster: it wakes deep in the cavern, then rises from below and chases. */
   /** The sub being eaten by the leviathan: seconds since the mouth took it, and whether the wreck message has been shown. */
   swallow: { t: number; done: boolean } | null = null;
+  /** The sub's stop at the polar research vessel: hook down, hoist, hold, lower, hook back up. `hook` is how far the hook is down (0 at the crane tip, 1 on the sub). */
+  vesselVisit: { t: number; x0: number; y0: number; hook: number; paid: boolean; unlock: boolean } | null = null;
+  private vesselArmed = true;
+  private iceBumpAt = -99;
+  private iceGone = new Set<number>();
+  private iceFreedAt: Record<number, number> = {};
+  private vesselCallT = 0;
+  private vesselGreeted = false;
+  private distress = { t: -1, stage: 0 };
+  /** The ship's radio static while a distress call comes in, 0 when quiet. */
+  distressFx = 0;
   private monster: { stage: "idle" | "wait" | "chase" | "watch"; t: number } = { stage: "idle", t: 0 };
   private growlTimer = 0;
   /** Seconds of instrument glitching left in the Crimson Sea, and the wait until the next one. */
@@ -784,6 +818,13 @@ export class Game {
     this.lighting.resize(this.canvas.width, this.canvas.height);
   }
 
+  /** Dive zoom: zoomed out by the lamp and the sonar (the wider one wins), pulled back in a little inside caves. */
+  private diveZoomBase() {
+    let z = (this.world.def.baseZoom ?? 1) * Math.min(this.lampOn ? STATS.lampZoom[this.up.light] : 1, this.sonarOnline ? STATS.sonarZoom[this.up.sonar] : 1);
+    if (this.underground()) z += (1 - z) * STATS.caveZoomPull;
+    return this.save.skin === "ulysses" ? Math.min(z, ULYSSES_DIVE_ZOOM) : z;
+  }
+
   private shipZoomedOut = false;
   private shelfSky = 0;
 
@@ -791,9 +832,28 @@ export class Game {
   private shipZoom() {
     const sz = this.world.def.polar?.shipZoom;
     if (!sz) return 1;
-    if (this.ship.x >= sz.at) this.shipZoomedOut = true;
-    else if (this.ship.x < sz.at - 200) this.shipZoomedOut = false;
+    if (this.ship.x >= sz.at) {
+      if (!this.shipZoomedOut && this.mode === "docked" && !this.said.has("ice")) {
+        this.said.add("ice");
+        this.say("An ice shelf blocks the way.", "#6CC5F0");
+      }
+      this.shipZoomedOut = true;
+    } else if (this.ship.x < sz.at - 200) this.shipZoomedOut = false;
     return this.shipZoomedOut ? sz.zoom : 1;
+  }
+
+  /** Whether the ship is in the oil rig's area, with a little give at the edge. */
+  rigNear = false;
+  private rigSky = 0;
+  /** Where the waterline sat on screen, and how far the camera had risen, when the ship started leaving the rig. */
+  private rigLeave: { from: number; sky: number } | null = null;
+
+  private rigZoom() {
+    const rig = this.world.def.rig;
+    this.rigNear = !!rig && Math.abs(this.ship.x - rig.x) < rig.near + (this.rigNear ? 200 : 0);
+    if (!this.rigNear) return 1;
+    const fit = (innerHeight * (0.5 + RIG_CAMERA_LIFT)) / (this.view.ui * RIG_HEIGHT);
+    return Math.min(rig!.zoom, fit);
   }
 
   /** Sizes the visible world area from the screen, the base scale and the current dive zoom. */
@@ -837,7 +897,7 @@ export class Game {
     if (this.exploredZone !== w.index) {
       this.syncExplored();
       this.exploredZone = w.index;
-      this.explored = new Explored(w.width, w.maxFloor + 100, this.save.explored[w.index]);
+      this.explored = new Explored(w.width, w.maxFloor + 100, this.save.explored[w.index], w.def.layoutWidth);
     }
     const diving = this.mode === "diving";
     const x = diving ? this.sub.x : this.ship.x;
@@ -1190,7 +1250,7 @@ export class Game {
 
   buy(id: UpgradeId, island: string) {
     const next = UPGRADES[id].levels[this.owned[id] + 1];
-    if (!next || this.save.money < next.cost) return false;
+    if (!next || next.found || this.save.money < next.cost) return false;
     const slot = stockAt(id, this.save.stock[id], this.save.zone, island).open;
     if (slot < 0) return false;
     this.save.stock[id].push(slot);
@@ -1230,6 +1290,25 @@ export class Game {
     this.audio.setPortal(1 - clamp(Math.abs(dx) / PORTAL_EARSHOT, 0, 1), clamp(dx / 1500, -1, 1) * 0.7);
   }
 
+  private rigSounds(dt: number) {
+    const rig = this.world.def.rig;
+    const live = !this.intro && !this.travel;
+    let pipe = 0;
+    let drill = 0;
+    let pan = 0;
+    if (rig && live && this.underwater) {
+      const x = rig.x + RIG_RISER;
+      const dx = x - this.sub.x;
+      const heard = (d: number) => clamp((RIG_HUM_EARSHOT - d) / (RIG_HUM_EARSHOT - RIG_HUM_FULL), 0, 1);
+      pipe = heard(Math.abs(dx));
+      drill = heard(Math.hypot(dx, this.world.floorAt(x) - RIG_BIT_HEIGHT - this.sub.y));
+      pan = clamp(dx / 1500, -1, 1) * 0.7;
+    }
+    const listenX = this.mode === "diving" ? this.sub.x : this.ship.x;
+    const approach = rig && live ? clamp((RIG_MUSIC_SILENT + RIG_MUSIC_FADE - (rig.x - listenX)) / RIG_MUSIC_FADE, 0, 1) : 0;
+    this.audio.rigTick(dt, live && this.rigNear, !this.underwater, pipe, drill, pan, approach);
+  }
+
   /** A zone's name, or question marks for a secret zone not yet visited. */
   zoneName(zone: number) {
     return ZONES[zone].secret && !this.save.visited.includes(zone) ? "???" : ZONES[zone].name;
@@ -1264,7 +1343,7 @@ export class Game {
     this.updateGear(dt);
     this.audio.setScene(this.underwater ? "dive" : "surface");
     this.audio.setSailing(
-      (this.mode === "docked" && !this.paused && !this.travel && Math.abs(this.input.axis().x) > 0.2) ||
+      (this.mode === "docked" && !this.paused && !this.travel && (this.shipCruise !== 0 || Math.abs(this.input.axis().x) > 0.2)) ||
         (this.radioCall && !this.paused && this.shipInView()),
       1 + BOOST_ENGINE_VOLUME * this.boost,
       1 + BOOST_ENGINE_PITCH * this.boost,
@@ -1313,6 +1392,7 @@ export class Game {
     }
     const listenX = this.mode === "diving" ? this.sub.x : this.ship.x;
     this.portalHum(listenX);
+    this.rigSounds(dt);
     this.updatePose(dt);
     const islandDist = Math.min(
       Infinity,
@@ -1379,10 +1459,13 @@ export class Game {
           ? DEBUG_ZOOM
           : inAbyss
             ? cavern
-            : (this.save.skin === "ulysses" ? Math.min(this.world.def.diveZoom, ULYSSES_DIVE_ZOOM) : this.world.def.diveZoom) * (1 - (1 - BOOST_ZOOM) * 0.5 * this.subBoost)
-        : (1 - (1 - BOOST_ZOOM) * this.boost) * this.shipZoom();
+            : this.diveZoomBase() * (1 - (1 - BOOST_ZOOM) * 0.5 * this.subBoost)
+        : Math.min((1 - (1 - BOOST_ZOOM) * this.boost) * this.shipZoom(), this.rigZoom());
     if (Math.abs(zoomTarget - this.zoom) > 0.001) {
-      this.zoom += (zoomTarget - this.zoom) * damp(this.mode === "docked" && this.world.def.polar?.shipZoom ? SHIP_ZOOM_RATE : 1.6, dt);
+      const step = damp(this.mode === "docked" && (this.world.def.polar?.shipZoom || this.world.def.rig) ? SHIP_ZOOM_RATE : this.mode === "diving" ? 1.2 : 1.6, dt);
+      // Easing the view's size instead makes pulling in from the oil rig look as slow as pulling out.
+      if (this.mode === "docked" && this.rigSky > 0.01 && zoomTarget > this.zoom) this.zoom = 1 / (1 / this.zoom + (1 / zoomTarget - 1 / this.zoom) * step);
+      else this.zoom += (zoomTarget - this.zoom) * step;
       this.applyView();
     }
 
@@ -1445,6 +1528,7 @@ export class Game {
   }
 
   private updateDocked(dt: number) {
+    this.tickDistress(dt);
     const raw = this.input.axis().x;
     const ax = this.updateShipCruise(raw) || raw;
     if (Math.abs(ax) > 0.2) this.ship.facing = ax > 0 ? 1 : -1;
@@ -1476,9 +1560,9 @@ export class Game {
     if (this.ship.x !== x) {
       this.ship.vx = 0;
       if (this.shipCruise) this.stopShipCruise("Cruise off: end of the line");
-      if (shelf && this.ship.x !== SHIP_MARGIN && this.ship.x !== this.world.width - SHIP_MARGIN && !this.said.has("ice")) {
-        this.said.add("ice");
-        this.say("An ice shelf blocks the way. Take the sub and dive underneath it!", "#6CC5F0");
+      if (shelf && this.ship.x !== SHIP_MARGIN && this.ship.x !== this.world.width - SHIP_MARGIN && this.t - this.iceBumpAt > 5) {
+        this.iceBumpAt = this.t;
+        this.say("An ice shelf blocks the way.", "#6CC5F0");
       }
     }
     const accel = (this.ship.vx - prevVx) / dt;
@@ -1777,6 +1861,7 @@ export class Game {
   private updateDiving(dt: number) {
     const s = this.sub;
     if (this.swallow) return this.tickSwallow(dt, this.swallow);
+    if (this.vesselVisit) return this.tickVessel(dt, this.vesselVisit);
     const inp = this.input;
     s.diveTime += dt;
     if (this.gear.radio && inp.pressed("radio")) this.callShip();
@@ -2156,6 +2241,163 @@ export class Game {
     this.updateSonar(dt);
 
     if (this.inDockPosition() && this.reel <= 0) this.dock();
+    else this.checkVessel(dt);
+  }
+
+  /** The x the sub hangs at when docked on the research vessel, or null where the zone has none. */
+  vesselMountX() {
+    const v = this.world.def.polar?.vessel;
+    return v ? v.x + SUB_DOCK_OFFSET : null;
+  }
+
+  get vesselFreed() {
+    return this.save.vesselIce.length >= VESSEL_ICE.length;
+  }
+
+  /** The vessel's ice chunks with their current positions; a freed one drifts sideways, slowing to a crawl, and is dropped once it is off screen. */
+  iceChunks() {
+    const v = this.world.def.polar?.vessel;
+    if (!v) return [];
+    const out: { i: number; x: number; y: number; r: number; rot: number; alpha: number }[] = [];
+    VESSEL_ICE.forEach((c, i) => {
+      const freed = this.save.vesselIce.includes(i);
+      const wob = Math.sin(this.t * 0.9 + i * 2) * 2;
+      let x = v.x + c.dx;
+      let rot = Math.sin(i * 3.1) * 0.3;
+      if (freed) {
+        const at = this.iceFreedAt[i];
+        if (at === undefined || this.iceGone.has(i)) return;
+        const age = this.t - at;
+        const dir = c.dx < 0 ? -1 : 1;
+        x += dir * (ICE_DRIFT_SPEED * ICE_DRIFT_TAU * (1 - Math.exp(-age / ICE_DRIFT_TAU)) + ICE_DRIFT_CRAWL * age);
+        rot += dir * Math.min(age, 4) * 0.12 + Math.sin(this.t * 0.5 + i) * 0.05;
+        if (age > 1.5 && Math.abs(x - this.cam.x) > this.view.w / 2 + 150) {
+          this.iceGone.add(i);
+          return;
+        }
+      }
+      out.push({ i, x, y: c.dy + wob, r: c.r, rot, alpha: 1 });
+    });
+    return out;
+  }
+
+  private freeIce(i: number) {
+    const v = this.world.def.polar!.vessel!;
+    const c = VESSEL_ICE[i];
+    this.save.vesselIce.push(i);
+    this.iceFreedAt[i] = this.t;
+    this.audio.hit(0.6);
+    this.audio.play("splash", 0.5);
+    this.emitBubbles(v.x + c.dx, c.dy, 18, 60);
+    this.shake = Math.max(this.shake, 0.12);
+    if (this.vesselFreed) {
+      this.vesselCallT = 1.2;
+      this.vesselGreeted = true;
+      this.audio.play("chime1");
+      this.shout("vessel", "We're free! Thank you so much! How can we repay you?", "#9CF2C4");
+    }
+    this.persist();
+  }
+
+  private checkVessel(dt: number) {
+    const mount = this.vesselMountX();
+    const s = this.sub;
+    if (mount === null || this.mode !== "diving") return;
+    const v = this.world.def.polar!.vessel!;
+    const dx = Math.abs(s.x - mount);
+    const near = Math.abs(s.x - v.x) < this.view.w / 2 + 100 && this.cam.y - this.view.h / 2 < 40;
+    if (dx > 1500 || s.y > 200) this.vesselGreeted = this.vesselFreed ? false : this.vesselGreeted;
+    if (!this.vesselFreed) {
+      if (near && (this.vesselCallT -= dt) <= 0) {
+        this.vesselCallT = 3.5;
+        this.shout("vessel", "Help, we're stuck!", "#F6C445");
+      }
+      if (s.y < 50 && dx < VESSEL_DOCK_RANGE && !this.said.has("vesselIce")) {
+        this.said.add("vesselIce");
+        this.say("The claw can break the ice loose. Chip away at the chunks!", "#6CC5F0");
+      }
+      return;
+    }
+    if (dx > 200 || s.y > 120) this.vesselArmed = true;
+    if (!this.vesselGreeted && near && s.y < 120 && dx < 700) {
+      this.vesselGreeted = true;
+      this.shout("vessel", ["Ahoy there!", "Ahoy, friend! Come aboard!", "Good to see you again!"][Math.floor(Math.random() * 3)], "#9CF2C4");
+    }
+    if (this.vesselArmed && s.diveTime > 1.5 && s.y < 50 && dx < VESSEL_DOCK_RANGE) {
+      this.vesselArmed = false;
+      this.vesselVisit = { t: 0, x0: s.x, y0: s.y, hook: 0, paid: false, unlock: this.owned.battery < 4 };
+      this.depthHeld = false;
+      this.cruise = 0;
+    }
+  }
+
+  /** The ship's remarks on the way across Frozen Expanse: a look at the ice, then a distress call every so often until the vessel is freed. */
+  private tickDistress(dt: number) {
+    const polar = this.world.def.polar;
+    if (!polar?.vessel) return;
+    const x = this.ship.x;
+    if (!this.said.has("iceLook") && x > (polar.iceFrom ?? 0) + 200) {
+      this.said.add("iceLook");
+      this.say("Look at all that ice!", "#6CC5F0");
+    }
+    const d = this.distress;
+    this.distressFx = d.stage === 1 ? 1 : Math.max(0, this.distressFx - dt * 6);
+    if (this.vesselFreed || !polar.shelf || x < polar.shelf.x0 - 2600) {
+      d.t = -1;
+      return;
+    }
+    if (d.t < 0) d.t = d.stage = 0;
+    d.t += dt;
+    const wait = this.said.has("distress") ? 16 : 1.5;
+    if (d.stage === 0 && d.t >= wait) {
+      d.stage = 1;
+      this.said.add("distress");
+      this.audio.radioCall();
+      this.shout("edge", "Help, we're stuck in the ice! Is anyone there?", "#F6C445");
+    } else if (d.stage === 1 && d.t >= wait + 1.6) {
+      d.stage = 2;
+      this.say("We're picking up another ship stuck out here.", "#6CC5F0");
+    } else if (d.stage === 2 && d.t >= wait + 5) {
+      d.t = d.stage = 0;
+    }
+  }
+
+  private tickVessel(dt: number, v: NonNullable<Game["vesselVisit"]>) {
+    const s = this.sub;
+    const mount = this.vesselMountX()!;
+    v.t += dt;
+    s.vx = 0;
+    s.vy = 0;
+    const smooth = (k: number) => {
+      const c = clamp(k, 0, 1);
+      return c * c * (3 - 2 * c);
+    };
+    const settle = smooth(v.t / VESSEL_HOOK_IN);
+    const lift = smooth((v.t - VESSEL_HOOK_IN) / VESSEL_HOIST) - smooth((v.t - VESSEL_HOOK_IN - VESSEL_HOIST - VESSEL_HOLD) / VESSEL_LOWER);
+    s.x = v.x0 + (mount - v.x0) * settle;
+    s.y = v.y0 + (-2 - v.y0) * settle - HOIST_HEIGHT * lift;
+    const end = VESSEL_HOOK_IN + VESSEL_HOIST + VESSEL_HOLD + VESSEL_LOWER;
+    v.hook = v.t < end ? settle : 1 - smooth((v.t - end) / VESSEL_HOOK_OUT);
+    if (!v.paid && v.t >= VESSEL_HOOK_IN + VESSEL_HOIST) {
+      v.paid = true;
+      this.audio.play("clank1");
+      s.battery = this.maxBattery;
+      s.oxygen = this.maxOxygen;
+      if (v.unlock) {
+        this.owned.battery = 4;
+        delete this.save.equipped.battery;
+        s.battery = this.maxBattery;
+        this.audio.play("chime1");
+        this.popup(s.x, -90, "Fusion Core installed!", "#FFFFFF");
+        this.ui.toast("Fusion Core battery unlocked");
+      } else this.popup(s.x, -70, "Docked! Recharged", "#9CF2C4");
+      this.persist();
+    }
+    if (v.t >= end + VESSEL_HOOK_OUT) {
+      this.vesselVisit = null;
+      s.y = -2;
+      s.vy = 40;
+    }
   }
 
   /** Returns true when the hit wrecked the sub. */
@@ -2177,6 +2419,11 @@ export class Game {
 
   private say(text: string, color: string) {
     this.speech.unshift({ text, color, life: speechLife(text), age: 0 });
+  }
+
+  /** A bubble from someone else: the right edge of the screen (a radio call) or the research vessel. */
+  private shout(from: "edge" | "vessel", text: string, color = "#B8D7F5") {
+    this.speech.unshift({ text, color, life: speechLife(text), age: 0, from });
   }
 
   /** Posts a message the first time `frac` drops to `level`; returns the new "already said" flag. */
@@ -2207,6 +2454,12 @@ export class Game {
 
   private fireClaw(aim: { x: number; y: number }) {
     const strong = Math.hypot(aim.x, aim.y) > 0.3;
+    if (strong && aim.y < -0.3) {
+      const dir = Math.abs(aim.x) > 0.3 ? Math.sign(aim.x) : this.sub.facing;
+      this.claw = { t: 0, dirX: dir, dirY: 0, grabbed: false, load: [] };
+      this.audio.play("clawHydraulic");
+      return;
+    }
     let x = strong ? aim.x : this.sub.facing * Math.tan((15 * Math.PI) / 180);
     let y = strong ? aim.y : 1;
     y = Math.max(y, 0.3);
@@ -2288,6 +2541,16 @@ export class Game {
           }
         }
       }
+      const vessel = this.world.def.polar?.vessel;
+      if (vessel) {
+        for (const ch of this.iceChunks()) {
+          if (this.save.vesselIce.includes(ch.i)) continue;
+          if ((ch.x - st.tx) ** 2 + (ch.y - st.ty) ** 2 < (CLAW_RADIUS + ch.r) ** 2) {
+            this.freeIce(ch.i);
+            got = true;
+          }
+        }
+      }
       this.audio.hit(got ? 0.4 : 0.25);
     }
     if (c.t >= CLAW_EXTEND + CLAW_GRAB + CLAW_RETRACT) {
@@ -2310,6 +2573,29 @@ export class Game {
         vx: nx * away - ny * side,
         vy: ny * away + nx * side,
         r: 1.5 + Math.random() * 3.5,
+        life,
+        max: life,
+      });
+    }
+  }
+
+  /** Grit churning out from both sides of the oil rig's wellhead while the drill works. */
+  private drillDust(dt: number) {
+    const rig = this.world.def.rig;
+    if (!rig || this.mode !== "diving" || this.paused) return;
+    const x = rig.x + RIG_RISER;
+    const floor = this.world.floorAt(x);
+    if (Math.hypot(this.sub.x - x, this.sub.y - floor) > DRILL_DEBRIS_RANGE) return;
+    for (let n = dt * DRILL_DEBRIS_RATE; n > Math.random(); n--) {
+      const side = Math.random() < 0.5 ? -1 : 1;
+      const life = 1.5 + Math.random() * 2.5;
+      const dx = side * (30 + Math.random() * 40);
+      this.dust.push({
+        x: x + dx,
+        y: this.world.floorAt(x + dx) - Math.random() * 14,
+        vx: side * (40 + Math.random() * 220),
+        vy: -(40 + Math.random() * 260),
+        r: 1.5 + Math.random() * 4.5,
         life,
         max: life,
       });
@@ -2399,8 +2685,9 @@ export class Game {
     const sunk = s.hull <= 0 || !c;
     if (!sunk) {
       s.hull--;
-      if (c && s.hull < this.up.hull) {
+      if (c && s.hull < this.up.hull && hasBumpers(this.save.skin)) {
         this.lostBumpers.push({
+          skin: this.save.skin,
           piece: s.hull,
           x: s.x,
           y: s.y,
@@ -2563,7 +2850,7 @@ export class Game {
   }
 
   private bumperPoints(b: Game["lostBumpers"][number]) {
-    const { pts, hw } = bumperShape(b.piece, b.stretch);
+    const { pts, hw } = bumperShape(b.skin, b.piece, b.stretch)!;
     const r = b.tilt + b.rot;
     const c = Math.cos(r);
     const sn = Math.sin(r);
@@ -2600,7 +2887,7 @@ export class Game {
       if (b.rest) {
         b.settle += dt;
         if (b.settle < 1) continue;
-        const { flat, period } = bumperShape(b.piece, b.stretch);
+        const { flat, period } = bumperShape(b.skin, b.piece, b.stretch)!;
         const r = b.tilt + b.rot;
         const slope = this.world.inCave(b.x) ? 0 : Math.atan2(this.world.floorAt(b.x + 16) - this.world.floorAt(b.x - 16), 32);
         const base = flat + b.facing * slope;
@@ -2616,7 +2903,7 @@ export class Game {
       b.y += b.vy * dt;
       b.rot += b.vr * dt;
       if (this.bumperGap(b) <= 0) {
-        const { center } = bumperShape(b.piece, b.stretch);
+        const { center } = bumperShape(b.skin, b.piece, b.stretch)!;
         const r = b.tilt + b.rot;
         const c = Math.cos(r);
         const sn = Math.sin(r);
@@ -3296,7 +3583,8 @@ export class Game {
         }
       }
       const near = this.mode === "docked" ? 1 : 1 - Math.abs(this.ship.x - this.sub.x) / SHIP_SPLASH_RANGE;
-      if (near > 0) this.audio.play("splash", 0.15 * near);
+      const dim = this.mode === "docked" && this.rigNear ? RIG_DIM_GAIN : 1;
+      if (near > 0) this.audio.play("splash", 0.15 * near * dim);
     }
   }
 
@@ -3432,6 +3720,7 @@ export class Game {
         }
       }
     }
+    this.drillDust(dt);
     const drag = Math.exp(-2.5 * dt);
     for (const d of this.dust) {
       d.vx *= drag;
@@ -3464,12 +3753,35 @@ export class Game {
     const docked = this.mode === "docked";
     this.previewShift += ((this.skinPreview ? 1 : 0) - this.previewShift) * damp(4, dt);
     const tx = (docked ? this.ship.x - 60 : this.sub.x) - this.view.w * 0.15 * this.previewShift;
-    const ty = docked ? -80 : this.sub.y;
+    this.rigSky += ((docked && this.rigNear ? 1 : 0) - this.rigSky) * damp(SHIP_ZOOM_RATE, dt);
+    const ty = docked ? -80 - this.rigSky * Math.max(0, this.view.h * RIG_CAMERA_LIFT - 80) : this.sub.y;
     const f = damp(docked ? 4 : 6, dt);
     this.shelfSky += ((docked && this.shipZoomedOut ? 1 : 0) - this.shelfSky) * damp(1.5, dt);
     this.cam.x += (tx - this.cam.x) * f;
     this.cam.y += (ty - this.cam.y) * f;
     this.clampCamera();
+    this.settleFromRig(docked);
+    if (docked && this.world.def.rig) this.cam.y = Math.min(this.cam.y, this.view.h * (0.5 - this.restWaterline()));
+  }
+
+  /** How far down the screen the waterline sits for the docked ship at normal zoom, 0 to 1. */
+  private restWaterline() {
+    const h = innerHeight / this.view.ui;
+    return Math.min(400, h / 2 + 80) / h;
+  }
+
+  /** Leaving the oil rig, brings the waterline back the way it went down, gently at first, without overshooting. */
+  private settleFromRig(docked: boolean) {
+    if (!docked || this.rigNear || !this.world.def.rig || this.rigSky <= 0.001) {
+      this.rigLeave = null;
+      return;
+    }
+    const { h } = this.view;
+    this.rigLeave ??= { from: (h / 2 - this.cam.y) / h, sky: this.rigSky };
+    const rest = this.restWaterline();
+    const left = Math.min(1, this.rigSky / this.rigLeave.sky);
+    const line = this.rigLeave.from - (this.rigLeave.from - rest) * (1 - left) ** 2;
+    this.cam.y = h * (0.5 - line);
   }
 
   private snapCamera() {
@@ -3489,7 +3801,8 @@ export class Game {
     const hh = this.view.h / 2;
     this.cam.x = clamp(this.cam.x, hw - 400, this.world.width - hw + 400);
     const shelf = this.world.def.polar?.shelf;
-    const minY = hh - (400 + (shelf ? shelf.height * 0.6 * this.shelfSky : 0));
+    const rigRoom = this.rigSky * Math.max(0, this.view.h * (0.5 + RIG_CAMERA_LIFT) - 400);
+    const minY = hh - (400 + rigRoom + (shelf ? shelf.height * 0.6 * this.shelfSky : 0));
     this.cam.y = clamp(this.cam.y, minY, Math.max(minY, this.world.maxFloor + 160 - hh));
   }
 
@@ -3500,6 +3813,12 @@ export class Game {
     this.candlesLeft = this.gear.candles;
     if (!keepBeast) this.monster = { stage: "idle", t: 0 };
     this.swallow = null;
+    this.vesselVisit = null;
+    this.vesselArmed = true;
+    this.iceFreedAt = {};
+    this.iceGone.clear();
+    this.distress = { t: -1, stage: 0 };
+    this.distressFx = 0;
     this.glitch = 0;
     this.glitchHeld = false;
     this.deathGlitch = null;

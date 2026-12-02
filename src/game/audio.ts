@@ -44,9 +44,14 @@ const FILES = {
   portal2: ["sound-portal-2.m4a"],
   portal3: ["sound-portal-3.m4a"],
   shopDoor: ["sound-store-entry-leave.m4a"],
+  sell: ["sound-store-selling-items.m4a"],
   radioSwitch: ["sound-switch.m4a"],
   radio: ["sound-radio.m4a"],
   rudders: ["sound-manual-rudders.m4a"],
+  rigReveal: ["sound-oil-rig-reveal.m4a"],
+  rig: ["sound-oil-rig.m4a"],
+  rigPipe: ["sound-oil-rig-drilling-hum-pipe.m4a"],
+  rigDrill: ["sound-oil-rig-drilling-hum-end.m4a"],
 } as const;
 
 const ZEN_TRACKS = ["sound-zen-track-1.m4a", "sound-zen-track-2.m4a", "sound-zen-track-3.m4a"];
@@ -104,9 +109,14 @@ const VOLUME: Record<Sound, number> = {
   portal2: 1,
   portal3: 0.5,
   shopDoor: 0.25,
+  sell: 0.5,
   radioSwitch: 0.5,
   radio: 0.5,
   rudders: 0.7,
+  rigReveal: 1,
+  rig: 0.35,
+  rigPipe: 1.5,
+  rigDrill: 1.5,
 };
 
 /** Playback speed per sound, applied on top of any rate passed to `play`; above 1 is faster and higher pitched. */
@@ -114,7 +124,7 @@ const RATE: Partial<Record<Sound, number>> = {
   tetherHydraulic: 1.75,
   clawHydraulic: 3,
   candle2: 0.4,
-  rudders: 1.2,
+  rudders: 2.4,
 };
 
 /** Which looping beds play in each scene. */
@@ -131,6 +141,19 @@ const LOOPS: Sound[] = [
   "portal2",
 ];
 
+/** Long clips loaded after everything else, so they don't hold up the other sounds. */
+const LATE: Sound[] = ["rigReveal", "rig", "rigPipe", "rigDrill"];
+const RIG_LOOPS: Sound[] = ["rig", "rigPipe", "rigDrill"];
+/** Seconds after the oil rig comes into view before its own sound starts under the reveal. */
+const RIG_AMBIENT_DELAY = 5;
+/** Share of the pipe hum left right beside the drill bit, so the bit's hum takes over. */
+const RIG_PIPE_AT_BIT = 0.5;
+/** Share of the music's volume left underwater beside the oil rig; at the surface there it is silent. */
+const RIG_MUSIC_DIVE_GAIN = 0.3;
+/** Share of the ocean waves', ship motor's and rain's volume left beside the oil rig. */
+export const RIG_DIM_GAIN = 0.5;
+const RIG_DIMMED: Sound[] = ["surface", "sailing"];
+
 const HORN_GAP = 0.5;
 
 /** Distances in px from the nearest whale: the far call plays between these, the near call inside the first. */
@@ -146,7 +169,7 @@ const OPEN_HZ = 18000;
 const MUFFLED_HZ = 250;
 const MUFFLED_GAIN = 0.2;
 const GULL_MUFFLED_HZ = 450;
-const RAIN_VOLUME = 0.09;
+const RAIN_VOLUME = 0.0675;
 /** Depth in meters over which the rain dulls to a muffled drumming, and where it can no longer be heard. */
 const RAIN_MUFFLE_M = 6;
 const RAIN_REACH_M = 40;
@@ -197,6 +220,15 @@ export class AudioManager {
   private hitIndex = 0;
   private whaleFarTimer = 4;
   private whaleNearTimer = 0;
+  private rigLoops = new Map<Sound, { gain: GainNode; pan: StereoPannerNode }>();
+  private rigReveal: GainNode | null = null;
+  private rigRevealBus: GainNode | null = null;
+  private rigRevealDue = false;
+  /** Seconds spent in the oil rig's area, or -1 outside it. */
+  private rigNearFor = -1;
+  private rigMusic = 1;
+  private rigDimmers: GainNode[] = [];
+  private rigRain = 1;
   volume = DEFAULT_VOLUME;
   musicVolume = DEFAULT_MUSIC_VOLUME;
   subMusicVolume = DEFAULT_MUSIC_VOLUME;
@@ -216,7 +248,20 @@ export class AudioManager {
       else if (this.ctx.state !== "running") void this.ctx.resume().catch(() => {});
     };
     for (const type of ["pointerdown", "pointerup", "touchend", "click", "keydown"]) addEventListener(type, wake, true);
-    document.addEventListener("visibilitychange", () => !document.hidden && this.ctx && wake());
+    document.addEventListener("visibilitychange", () => (document.hidden ? this.sleep() : this.resume()));
+    addEventListener("pagehide", () => this.sleep());
+    addEventListener("pageshow", () => this.resume());
+  }
+
+  private sleep() {
+    void this.ctx?.suspend().catch(() => {});
+    this.zenEl?.pause();
+  }
+
+  private resume() {
+    if (!this.ctx || document.hidden) return;
+    void this.ctx.resume().catch(() => {});
+    if (this.zenPlaying) this.zenEl?.play().catch(() => {});
   }
 
   setScene(scene: Scene) {
@@ -347,6 +392,59 @@ export class AudioManager {
     this.portalPan?.pan.setTargetAtTime(pan, this.ctx.currentTime, 0.3);
   }
 
+  /**
+   * The oil rig's sounds. `near` is the ship being in its area and `surface` the listener being above water;
+   * `pipe` and `drill` are how close the sub is to the riser and to its bit, 0 to 1.
+   * `approach` is how far the music has to give way, 0 to 1.
+   */
+  rigTick(dt: number, near: boolean, surface: boolean, pipe: number, drill: number, pan: number, approach: number) {
+    const music = 1 - (1 - (surface ? 0 : RIG_MUSIC_DIVE_GAIN)) * approach;
+    this.rigMusic += (music - this.rigMusic) * (1 - Math.exp(-1.5 * dt));
+    if (!near) {
+      this.rigNearFor = -1;
+      this.rigRevealDue = false;
+    } else if (this.rigNearFor < 0) {
+      this.rigNearFor = 0;
+      this.rigRevealDue = true;
+    } else this.rigNearFor += dt;
+    if (!this.ctx) return;
+    if (this.rigRevealDue && surface) this.startRigReveal();
+    const now = this.ctx.currentTime;
+    const above = near && surface;
+    for (const dimmer of this.rigDimmers) dimmer.gain.setTargetAtTime(near ? RIG_DIM_GAIN : 1, now, 1);
+    this.rigRain = above ? RIG_DIM_GAIN : 1;
+    this.rigReveal?.gain.setTargetAtTime(surface && approach > 0 ? 1 : 0, now, 0.8);
+    const set = (name: Sound, level: number, fade: number, side = 0) => {
+      const loop = this.rigLoops.get(name);
+      loop?.gain.gain.setTargetAtTime(VOLUME[name] * level, now, fade);
+      loop?.pan.pan.setTargetAtTime(side, now, 0.3);
+    };
+    const ambient = above && this.rigNearFor >= RIG_AMBIENT_DELAY;
+    set("rig", ambient ? 1 : 0, ambient ? 1.5 : 0.8);
+    set("rigPipe", pipe * (1 - (1 - RIG_PIPE_AT_BIT) * drill), 0.6, pan);
+    set("rigDrill", drill, 0.6, pan);
+  }
+
+  /** Plays the reveal rising over its first 2 seconds; it follows the sound effects volume but is at full level at that setting's default. One still playing from an earlier arrival fades away under it. */
+  private startRigReveal() {
+    const buffer = this.buffers.get("rigReveal");
+    if (!this.ctx || !this.rigRevealBus || !buffer) return;
+    this.rigRevealDue = false;
+    this.rigReveal?.gain.setTargetAtTime(0, this.ctx.currentTime, 0.3);
+    const src = this.ctx.createBufferSource();
+    const rise = this.ctx.createGain();
+    const gate = this.ctx.createGain();
+    rise.gain.setValueAtTime(0, this.ctx.currentTime);
+    rise.gain.linearRampToValueAtTime(VOLUME.rigReveal, this.ctx.currentTime + 2);
+    src.buffer = buffer;
+    src.connect(rise).connect(gate).connect(this.rigRevealBus);
+    src.onended = () => {
+      if (this.rigReveal === gate) this.rigReveal = null;
+    };
+    src.start();
+    this.rigReveal = gate;
+  }
+
   /** Loops the low-battery beeping while `on`. */
   setBatteryBeep(on: boolean) {
     const gain = this.beds.get("alertBeep");
@@ -434,7 +532,7 @@ export class AudioManager {
     const reach = Math.max(0, 1 - Math.max(0, depthM) / RAIN_REACH_M);
     const now = this.ctx.currentTime;
     this.rainFilter!.frequency.setTargetAtTime(9000 * (RAIN_MUFFLED_HZ / 9000) ** under, now, 0.3);
-    this.rainGain!.gain.setTargetAtTime(RAIN_VOLUME * level * (1 - 0.5 * under) * reach * reach, now, 0.4);
+    this.rainGain!.gain.setTargetAtTime(RAIN_VOLUME * this.rigRain * level * (1 - 0.5 * under) * reach * reach, now, 0.4);
   }
 
   /** Plays the seagull clip every so often at the surface, by day, when within earshot of an island (nearness 0..1). */
@@ -535,7 +633,7 @@ export class AudioManager {
     const target = Math.min(1, Math.max(0, depthM / MUFFLE_DEPTH));
     this.muffle += (target - this.muffle) * (1 - Math.exp(-3 * dt));
     this.musicFilter.frequency.value = OPEN_HZ * (MUFFLED_HZ / OPEN_HZ) ** this.muffle;
-    this.musicDepth.gain.value = 1 - (1 - MUFFLED_GAIN) * this.muffle;
+    this.musicDepth.gain.value = (1 - (1 - MUFFLED_GAIN) * this.muffle) * this.rigMusic;
   }
 
   setMuted(m: boolean) {
@@ -556,6 +654,7 @@ export class AudioManager {
   private applyMaster() {
     if (this.out) this.out.gain.value = this.muted ? 0 : 1;
     if (this.master) this.master.gain.value = this.volume;
+    if (this.rigRevealBus) this.rigRevealBus.gain.value = this.volume / DEFAULT_VOLUME;
     if (this.musicBus)
       this.musicBus.gain.value = this.musicOff || this.zenPlaying ? 0 : this.musicVolume * VOLUME.music;
     if (this.zenBus) this.zenBus.gain.value = this.zenPlaying ? this.subMusicVolume * ZEN_VOLUME : 0;
@@ -638,23 +737,13 @@ export class AudioManager {
       this.out.connect(this.ctx.destination);
       this.master = this.ctx.createGain();
       this.master.connect(this.out);
+      this.rigRevealBus = this.ctx.createGain();
+      this.rigRevealBus.connect(this.out);
       this.musicBus = this.ctx.createGain();
       this.musicBus.connect(this.out);
       this.applyMaster();
       await this.ctx.resume();
-      await Promise.all(
-        (Object.keys(FILES) as Sound[]).map(async (name) => {
-          for (const file of FILES[name]) {
-            try {
-              const res = await fetch(BASE + file);
-              if (!res.ok) continue;
-              this.buffers.set(name, await this.ctx!.decodeAudioData(await res.arrayBuffer()));
-              return;
-            } catch {}
-          }
-          console.warn(`No audio file found for "${name}". Tried: ${FILES[name].join(", ")}`);
-        }),
-      );
+      await Promise.all((Object.keys(FILES) as Sound[]).filter((n) => !LATE.includes(n)).map((n) => this.load(n)));
       for (const name of LOOPS) {
         const buffer = this.buffers.get(name);
         if (!buffer) continue;
@@ -666,6 +755,10 @@ export class AudioManager {
         if (name === "portal2") {
           this.portalPan = this.ctx.createStereoPanner();
           src.connect(gain).connect(this.portalPan).connect(this.master);
+        } else if (RIG_DIMMED.includes(name)) {
+          const dimmer = this.ctx.createGain();
+          this.rigDimmers.push(dimmer);
+          src.connect(gain).connect(dimmer).connect(this.master);
         } else src.connect(gain).connect(this.master);
         src.start();
         this.beds.set(name, gain);
@@ -674,8 +767,39 @@ export class AudioManager {
       this.startMusic();
       this.startZen();
       this.applyBeds();
+      void this.loadLate();
     } catch {
       this.ctx = null;
+    }
+  }
+
+  private async load(name: Sound) {
+    for (const file of FILES[name]) {
+      try {
+        const res = await fetch(BASE + file);
+        if (!res.ok) continue;
+        this.buffers.set(name, await this.ctx!.decodeAudioData(await res.arrayBuffer()));
+        return;
+      } catch {}
+    }
+    console.warn(`No audio file found for "${name}". Tried: ${FILES[name].join(", ")}`);
+  }
+
+  private async loadLate() {
+    await Promise.all(LATE.map((n) => this.load(n)));
+    if (!this.ctx || !this.master) return;
+    for (const name of RIG_LOOPS) {
+      const buffer = this.buffers.get(name);
+      if (!buffer) continue;
+      const src = this.ctx.createBufferSource();
+      const gain = this.ctx.createGain();
+      const pan = this.ctx.createStereoPanner();
+      gain.gain.value = 0;
+      src.buffer = buffer;
+      src.loop = true;
+      src.connect(gain).connect(pan).connect(this.master);
+      src.start();
+      this.rigLoops.set(name, { gain, pan });
     }
   }
 

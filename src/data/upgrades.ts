@@ -18,6 +18,8 @@ export interface UpgradeLevel {
   gain?: string;
   /** What this level costs in battery, shown as a badge in the shop. */
   drain?: string;
+  /** Where this level is found instead of bought; the shop shows it in place of the Buy button. */
+  found?: string;
 }
 
 /** One unit of stock: one of the named shops can sell this upgrade once, whichever level the player is up to. A slot naming two shops is a fork in the route. */
@@ -78,7 +80,7 @@ export const STATS = {
   /** Meters before the depth rating where the first "too deep" warning appears, per plating level. */
   deepWarning: [20, 40, 60, 250],
   oxygen: [30, 60, 120, 480],
-  battery: [8000, 16000, 64000, 240000],
+  battery: [8000, 16000, 64000, 240000, 960000],
   maxHull: [0, 1, 2, 3],
   /** How many items the hold carries, per cargo level. */
   cargo: [10, 25],
@@ -90,6 +92,12 @@ export const STATS = {
   /** Battery spent per sonar ping, per sonar level. */
   sonarPingCost: [0, 60, 90, 120],
   sonarRange: [0, 900, 1400, 2000],
+  /** Dive camera zoom while the sonar is on, per sonar level; smaller shows more. */
+  sonarZoom: [1, 0.76, 0.64, 0.55],
+  /** Dive camera zoom while the spotlight is lit, per lamp level; the sonar's zoom wins when it reaches further. */
+  lampZoom: [1, 0.94, 0.9, 0.86],
+  /** How far back toward normal zoom the camera comes inside a cave with the sonar on. */
+  caveZoomPull: 0.2,
   /** Seconds between sonar pings (also the ping sound). */
   sonarInterval: [0, 5, 4.25, 3.5],
   /** Seconds a sonar reading stays visible after the ping reaches it. */
@@ -169,6 +177,12 @@ export const UPGRADES: Record<UpgradeId, UpgradeDef> = {
         name: "Gold Core",
         cost: 1800,
         effect: `${times(STATS.battery[3] / STATS.battery[0])} range (${meters(STATS.battery[3])} m)`,
+      },
+      {
+        name: "Fusion Core",
+        cost: 0,
+        found: "Aboard the research vessel past the ice shelf",
+        effect: `${times(STATS.battery[4] / STATS.battery[0])} range (${meters(STATS.battery[4])} m)`,
       },
     ],
   },
