@@ -556,14 +556,6 @@ export function renderScene(g: Game) {
     }
   }
 
-  if (def.rig && inView(def.rig.x, RIG_REACH) && !space) {
-    const rx = def.rig.x;
-    ctx.save();
-    ctx.translate(rx, 0);
-    drawRig(ctx, { t, night, top, bottom, deep: water1, floorAt: (dx) => world.floorAt(rx + dx) });
-    ctx.restore();
-  }
-
   if (def.polar && top < 900) drawPolarUnder(ctx, left, right, cam.x, t, water1, night, def.polar.bergs);
 
   // Parallax mountains sit behind everything else, including the islands' underwater peaks.
@@ -639,6 +631,14 @@ export function renderScene(g: Game) {
         ctx.stroke();
       }
     }
+    ctx.restore();
+  }
+
+  if (def.rig && inView(def.rig.x, RIG_REACH) && !space) {
+    const rx = def.rig.x;
+    ctx.save();
+    ctx.translate(rx, 0);
+    drawRig(ctx, { t, night, top, bottom, deep: water1, floorAt: (dx) => world.floorAt(rx + dx) });
     ctx.restore();
   }
 

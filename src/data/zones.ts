@@ -577,7 +577,7 @@ export const ZONES: ZoneDef[] = [
       { x: 4500, name: 'Trench Pier', weights: true },
     ],
     wrecks: [{ x: 20000, kind: 'titanic' }],
-    rig: { x: 42600, near: 2600, zoom: 0.31 },
+    rig: { x: 47100, near: 2600, zoom: 0.31 },
     portalStone: { x: 37700 },
     caves: [{
       name: 'Trench Pocket',
