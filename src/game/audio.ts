@@ -1,3 +1,5 @@
+import { DEPTH_WARN_RANGE } from "../config";
+
 const BASE = `${import.meta.env.BASE_URL}audio/sfx/`;
 
 const FILES = {
@@ -150,9 +152,13 @@ const RIG_AMBIENT_DELAY = 5;
 const RIG_PIPE_AT_BIT = 0.5;
 /** Share of the music's volume left underwater beside the oil rig; at the surface there it is silent. */
 const RIG_MUSIC_DIVE_GAIN = 0.3;
-/** Share of the ocean waves', ship motor's and rain's volume left beside the oil rig. */
-export const RIG_DIM_GAIN = 0.5;
-const RIG_DIMMED: Sound[] = ["surface", "sailing"];
+/** Share of the ocean waves', ship motor's and rain's volume left at `FAR_ZOOM`, the oil rig's pull-out. */
+const FAR_GAIN = 0.5;
+const FAR_ZOOM = 0.31;
+const DISTANCE_DIMMED: Sound[] = ["surface", "sailing"];
+
+/** How loud those sounds are with the camera pulled out to `zoom`: full at 1, falling evenly to `FAR_GAIN`. */
+export const distanceGain = (zoom: number) => 1 - (1 - FAR_GAIN) * Math.min(1, Math.max(0, (1 - zoom) / (1 - FAR_ZOOM)));
 
 const HORN_GAP = 0.5;
 
@@ -175,9 +181,11 @@ const RAIN_MUFFLE_M = 6;
 const RAIN_REACH_M = 40;
 const RAIN_MUFFLED_HZ = 700;
 
-/** Hull creaks (depth 1, then depth 2) start at these fractions of the plating's depth rating. */
-const DEPTH_1_FROM = 0.4;
-const DEPTH_2_FROM = 0.85;
+/** Meters left above the depth rating at which each hull creak plays: soft, soft, sharp twice, sharp. */
+const CREAK_MARKS = [DEPTH_WARN_RANGE + 100, DEPTH_WARN_RANGE + 50, DEPTH_WARN_RANGE, 0];
+const CREAK_REARM_M = 20;
+const CREAK_RED_REARM_M = 5;
+const CREAK_REPEAT_GAP = 0.4;
 
 export class AudioManager {
   private ctx: AudioContext | null = null;
@@ -205,7 +213,7 @@ export class AudioManager {
   private propeller = false;
   private propellerLevel = 1;
   private hornTimer = 0;
-  private depthTimer = 0;
+  private creakStage = 0;
   private gullTimer = 3;
   private gullFilter: BiquadFilterNode | null = null;
   private gullBus: GainNode | null = null;
@@ -214,9 +222,6 @@ export class AudioManager {
   private gullEndsAt = 0;
   private rainGain: GainNode | null = null;
   private rainFilter: BiquadFilterNode | null = null;
-  private depthTravel = 0;
-  private depthNext = 40;
-  private depthY = 0;
   private hitIndex = 0;
   private whaleFarTimer = 4;
   private whaleNearTimer = 0;
@@ -224,11 +229,12 @@ export class AudioManager {
   private rigReveal: GainNode | null = null;
   private rigRevealBus: GainNode | null = null;
   private rigRevealDue = false;
+  private rigRevealed = false;
   /** Seconds spent in the oil rig's area, or -1 outside it. */
   private rigNearFor = -1;
   private rigMusic = 1;
-  private rigDimmers: GainNode[] = [];
-  private rigRain = 1;
+  private distanceDimmers: GainNode[] = [];
+  private distanceRain = 1;
   volume = DEFAULT_VOLUME;
   musicVolume = DEFAULT_MUSIC_VOLUME;
   subMusicVolume = DEFAULT_MUSIC_VOLUME;
@@ -393,26 +399,25 @@ export class AudioManager {
   }
 
   /**
-   * The oil rig's sounds. `near` is the ship being in its area and `surface` the listener being above water;
+   * The oil rig's sounds. `near` is the listener being in its area, `aboard` is arriving there on the ship and `surface` the listener being above water;
    * `pipe` and `drill` are how close the sub is to the riser and to its bit, 0 to 1.
    * `approach` is how far the music has to give way, 0 to 1.
    */
-  rigTick(dt: number, near: boolean, surface: boolean, pipe: number, drill: number, pan: number, approach: number) {
+  rigTick(dt: number, near: boolean, aboard: boolean, surface: boolean, pipe: number, drill: number, pan: number, approach: number) {
     const music = 1 - (1 - (surface ? 0 : RIG_MUSIC_DIVE_GAIN)) * approach;
     this.rigMusic += (music - this.rigMusic) * (1 - Math.exp(-1.5 * dt));
     if (!near) {
       this.rigNearFor = -1;
       this.rigRevealDue = false;
-    } else if (this.rigNearFor < 0) {
-      this.rigNearFor = 0;
-      this.rigRevealDue = true;
-    } else this.rigNearFor += dt;
+      this.rigRevealed = false;
+    } else {
+      this.rigNearFor = this.rigNearFor < 0 ? 0 : this.rigNearFor + dt;
+      if (aboard && !this.rigRevealed) this.rigRevealed = this.rigRevealDue = true;
+    }
     if (!this.ctx) return;
     if (this.rigRevealDue && surface) this.startRigReveal();
     const now = this.ctx.currentTime;
     const above = near && surface;
-    for (const dimmer of this.rigDimmers) dimmer.gain.setTargetAtTime(near ? RIG_DIM_GAIN : 1, now, 1);
-    this.rigRain = above ? RIG_DIM_GAIN : 1;
     this.rigReveal?.gain.setTargetAtTime(surface && approach > 0 ? 1 : 0, now, 0.8);
     const set = (name: Sound, level: number, fade: number, side = 0) => {
       const loop = this.rigLoops.get(name);
@@ -443,6 +448,13 @@ export class AudioManager {
     };
     src.start();
     this.rigReveal = gate;
+  }
+
+  /** Quietens the ocean waves, ship motor and surface rain to `gain` as the view gets further away. */
+  setDistance(gain: number, surface: boolean) {
+    this.distanceRain = surface ? gain : 1;
+    if (!this.ctx) return;
+    for (const dimmer of this.distanceDimmers) dimmer.gain.setTargetAtTime(gain, this.ctx.currentTime, 1);
   }
 
   /** Loops the low-battery beeping while `on`. */
@@ -532,7 +544,7 @@ export class AudioManager {
     const reach = Math.max(0, 1 - Math.max(0, depthM) / RAIN_REACH_M);
     const now = this.ctx.currentTime;
     this.rainFilter!.frequency.setTargetAtTime(9000 * (RAIN_MUFFLED_HZ / 9000) ** under, now, 0.3);
-    this.rainGain!.gain.setTargetAtTime(RAIN_VOLUME * this.rigRain * level * (1 - 0.5 * under) * reach * reach, now, 0.4);
+    this.rainGain!.gain.setTargetAtTime(RAIN_VOLUME * this.distanceRain * level * (1 - 0.5 * under) * reach * reach, now, 0.4);
   }
 
   /** Plays the seagull clip every so often at the surface, by day, when within earshot of an island (nearness 0..1). */
@@ -583,23 +595,17 @@ export class AudioManager {
     this.play(this.hitIndex++ % 2 ? "clank2" : "clank1", volume);
   }
 
-  /** Depth sounds (hull creaks) while moving through the pressure zones, at irregular distances rather than fixed depths; the final plating is rarer, every 200 to 300 m. */
-  depthSounds(depthFrac: number, y: number, dt: number, final = false, sideways = false) {
-    this.depthTimer -= dt;
-    const moved = Math.abs(y - this.depthY);
-    this.depthY = y;
-    if (sideways) return;
-    if (depthFrac < DEPTH_1_FROM) {
-      this.depthTravel = 0;
-      return;
-    }
-    this.depthTravel += moved;
-    if (this.depthTravel < this.depthNext || this.depthTimer > 0) return;
-    const deep = depthFrac >= DEPTH_2_FROM;
-    this.play(deep ? "depth2" : "depth1", 0.7 + Math.random() * 0.3);
-    this.depthTravel = 0;
-    this.depthNext = final ? 2000 + Math.random() * 1000 : (80 + Math.random() * 200) * (deep ? 2 : 1);
-    this.depthTimer = deep && !final ? 5 : 2.5;
+  /** Marks creak only on the way down; the red one re-arms just above the red, the rest well above the first. */
+  depthCreaks(metersLeft: number) {
+    if (metersLeft > CREAK_MARKS[0] + CREAK_REARM_M) this.creakStage = 0;
+    else if (metersLeft > CREAK_RED_REARM_M) this.creakStage = Math.min(this.creakStage, 3);
+    const stage = CREAK_MARKS.filter((m) => metersLeft <= m).length;
+    if (stage <= this.creakStage) return;
+    this.creakStage = stage;
+    const name = stage <= 2 ? "depth1" : "depth2";
+    this.play(name);
+    const clip = this.buffers.get(name);
+    if (stage === 3 && clip) this.play(name, 1, 0, 1, clip.duration + CREAK_REPEAT_GAP);
   }
 
   resetSound() {
@@ -667,7 +673,28 @@ export class AudioManager {
     return this.scene === "dive" ? (UNDERWATER_LOWPASS[name] ?? OPEN_HZ) : OPEN_HZ;
   }
 
-  play(name: Sound, volume = 1, pan = 0, rate = 1, delay = 0) {
+  private echoIn: GainNode | null = null;
+
+  /** A cave echo: repeats about every fifth of a second, each one quieter and duller. */
+  private echo() {
+    if (this.echoIn || !this.ctx || !this.master) return this.echoIn;
+    const input = this.ctx.createGain();
+    const delay = this.ctx.createDelay(1);
+    const dull = this.ctx.createBiquadFilter();
+    const feedback = this.ctx.createGain();
+    const wet = this.ctx.createGain();
+    delay.delayTime.value = 0.21;
+    dull.type = "lowpass";
+    dull.frequency.value = 2200;
+    feedback.gain.value = 0.48;
+    wet.gain.value = 0.6;
+    input.connect(delay).connect(dull).connect(wet).connect(this.master);
+    dull.connect(feedback).connect(delay);
+    return (this.echoIn = input);
+  }
+
+  /** `echo` is for sounds made in the open air of a cave, so they also skip the underwater muffling. */
+  play(name: Sound, volume = 1, pan = 0, rate = 1, delay = 0, echo = false) {
     const buf = this.buffers.get(name);
     if (!this.ctx || !this.master || !buf) return;
     const src = this.ctx.createBufferSource();
@@ -676,7 +703,7 @@ export class AudioManager {
     src.buffer = buf;
     src.playbackRate.value = rate * (RATE[name] ?? 1);
     let tail: AudioNode = src.connect(gain);
-    if (UNDERWATER_LOWPASS[name]) {
+    if (UNDERWATER_LOWPASS[name] && !echo) {
       const filter = this.ctx.createBiquadFilter();
       filter.type = "lowpass";
       filter.frequency.value = this.lowpassFor(name);
@@ -692,6 +719,8 @@ export class AudioManager {
       tail = tail.connect(panner);
     }
     tail.connect(this.master);
+    const bounce = echo && this.echo();
+    if (bounce) tail.connect(bounce);
     const voices = this.voices.get(name) ?? new Set<AudioBufferSourceNode>();
     this.voices.set(name, voices);
     voices.add(src);
@@ -755,9 +784,9 @@ export class AudioManager {
         if (name === "portal2") {
           this.portalPan = this.ctx.createStereoPanner();
           src.connect(gain).connect(this.portalPan).connect(this.master);
-        } else if (RIG_DIMMED.includes(name)) {
+        } else if (DISTANCE_DIMMED.includes(name)) {
           const dimmer = this.ctx.createGain();
-          this.rigDimmers.push(dimmer);
+          this.distanceDimmers.push(dimmer);
           src.connect(gain).connect(dimmer).connect(this.master);
         } else src.connect(gain).connect(this.master);
         src.start();

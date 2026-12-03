@@ -38,6 +38,8 @@ export interface CaveDef {
   /** Raises the sea floor into a headland with steep sides, so the first tunnel can enter its side horizontally. */
   hill: { x: number; half: number; ramp: number; height: number };
   passages: CavePassage[];
+  /** Casual only: a shaft up from a tunnel at (x px, `from` m) to a room centered `at` m, with air above `level` m. */
+  airPocket?: { x: number; from: number; at: number; level: number; r: number };
   /** Skips the random shifts of the tunnels each visit, so the layout stays exactly as listed. */
   fixed?: boolean;
   /** From outside only the mouth of the first passage shows; the rest is drawn once the sub is inside. */
@@ -83,8 +85,15 @@ export interface ZoneDef {
   lootCap?: number;
   /** Fixed numbers of particular items laid on the sea floor wherever it is flat, whatever the depth. */
   floorLoot?: { kind: ItemKind; count: number }[];
+  /** The docked camera stays pulled back to this zoom. */
+  dockZoom?: number;
+  /** A lone blue tang and clownfish roam the whole zone together, an Easter egg. */
+  fishFriends?: boolean;
+  /** A Sunken Idol may turn up in one of this zone's cave chambers, rolled once per game. */
+  caveIdol?: boolean;
   /** Junk on the sea floor at fixed spots; clearing all of it earns the zone's clean-up achievement. */
   trash?: number;
+  trashAward?: string;
   creatures: CreatureSpawn[];
   /** What each shop sells is set by the stock slots in `src/data/upgrades.ts`. `gear` is the air gear sold only at this island, and `weights` means it also sells the dive weights. */
   islands: { x: number; name: string; weights?: boolean; gear?: Exclude<GearId, 'candles'>[] }[];
@@ -194,11 +203,13 @@ export const ZONES: ZoneDef[] = [
     darkness: [30, 280],
     items: 35,
     trash: 8,
+    trashAward: 'Squeaky Clean',
     creatures: [
       { kind: 'fish', count: 10, minDepth: 5, maxDepth: 70 },
       { kind: 'jelly', count: 5, minDepth: 25, maxDepth: 80 },
       { kind: 'hammerhead', count: 4, minDepth: 20, maxDepth: 80 },
       { kind: 'stingray', count: 3, minDepth: 10, maxDepth: 80 },
+      { kind: 'crab', count: 9, minDepth: 5, maxDepth: 3999 },
       { kind: 'turtle', count: 3, minDepth: 5, maxDepth: 80 },
     ],
     islands: [
@@ -212,6 +223,7 @@ export const ZONES: ZoneDef[] = [
       x0: 5000,
       x1: 8600,
       hill: { x: 7300, half: 620, ramp: 220, height: 55 },
+      airPocket: { x: 7800, from: 215, at: 160, level: 154, r: 190 },
       passages: [
         { pts: [[6300, 55], [6700, 55], [6950, 58]], r: 190 },
         { pts: [[6950, 58], [6950, 120], [7100, 160], [7100, 205]], r: 190 },
@@ -220,7 +232,7 @@ export const ZONES: ZoneDef[] = [
         { pts: [[6450, 262], [7000, 270], [7500, 262], [7900, 250]], r: 190 },
         { pts: [[7000, 270], [7000, 330]], r: 95 },
         { pts: [[7500, 262], [7500, 310], [7800, 330]], r: 190 },
-        { pts: [[7600, 215], [7600, 160]], r: 170, loot: 1 },
+        { pts: [[7800, 215], [7800, 160]], r: 170, loot: 1 },
         { pts: [[6600, 205], [6340, 225]], r: 170, loot: 1 },
         { pts: [[6450, 265]], r: 270, loot: 1 },
         { pts: [[7900, 215]], r: 300, loot: 1 },
@@ -248,6 +260,7 @@ export const ZONES: ZoneDef[] = [
       x0: 250,
       x1: 3300,
       hill: { x: 1500, half: 0, ramp: 1, height: 0 },
+      airPocket: { x: 2400, from: 180, at: 128, level: 122, r: 190 },
       passages: [
         { pts: [[1500, 50], [1450, 110], [1700, 160], [2000, 180]], r: 190 },
         { pts: [[2000, 180], [2400, 180], [2700, 215], [2700, 260]], r: 190 },
@@ -286,12 +299,16 @@ export const ZONES: ZoneDef[] = [
     darkness: [30, 300],
     items: 38,
     trash: 10,
+    trashAward: 'Reef Keeper',
     creatures: [
       { kind: 'fish', count: 14, minDepth: 5, maxDepth: 200 },
+      { kind: 'bluetang', count: 4, minDepth: 8, maxDepth: 60 },
+      { kind: 'clownfish', count: 3, minDepth: 8, maxDepth: 40 },
       { kind: 'jelly', count: 4, minDepth: 40, maxDepth: 220 },
       { kind: 'hammerhead', count: 3, minDepth: 25, maxDepth: 220 },
       { kind: 'shark', count: 1, minDepth: 40, maxDepth: 220 },
       { kind: 'stingray', count: 2, minDepth: 10, maxDepth: 100 },
+      { kind: 'crab', count: 10, minDepth: 5, maxDepth: 3999 },
       { kind: 'turtle', count: 3, minDepth: 8, maxDepth: 150 },
     ],
     islands: [{ x: 5000, name: 'Pearl Atoll' }],
@@ -381,8 +398,13 @@ export const ZONES: ZoneDef[] = [
     darkness: [25, 330],
     items: 40,
     trash: 12,
+    trashAward: 'Kelp Custodian',
     creatures: [
       { kind: 'fish', count: 10, minDepth: 5, maxDepth: 250 },
+      { kind: 'crab', count: 12, minDepth: 5, maxDepth: 3999 },
+      { kind: 'spidercrab', count: 3, minDepth: 60, maxDepth: 600 },
+      { kind: 'bluetang', count: 3, minDepth: 8, maxDepth: 90 },
+      { kind: 'clownfish', count: 2, minDepth: 8, maxDepth: 60 },
       { kind: 'jelly', count: 3, minDepth: 40, maxDepth: 350 },
       { kind: 'jelly', count: 1, group: [7, 9], minDepth: 40, maxDepth: 350 },
       { kind: 'hammerhead', count: 4, minDepth: 25, maxDepth: 320 },
@@ -452,8 +474,16 @@ export const ZONES: ZoneDef[] = [
     darkness: [20, 380],
     items: 68,
     trash: 18,
+    trashAward: 'Deep Cleaner',
+    fishFriends: true,
+    floorLoot: [{ kind: 'diamond', count: 2 }],
+    caveIdol: true,
     creatures: [
+      { kind: 'crab', count: 18, minDepth: 5, maxDepth: 3999 },
       { kind: 'fish', count: 12, minDepth: 5, maxDepth: 200 },
+      { kind: 'spidercrab', count: 4, minDepth: 60, maxDepth: 600 },
+      { kind: 'bluetang', count: 4, minDepth: 8, maxDepth: 120 },
+      { kind: 'clownfish', count: 3, minDepth: 8, maxDepth: 80 },
       { kind: 'jelly', count: 6, minDepth: 60, maxDepth: 700 },
       { kind: 'jelly', count: 2, group: [7, 9], minDepth: 60, maxDepth: 700 },
       { kind: 'moonjelly', count: 5, minDepth: 100, maxDepth: 700 },
@@ -520,15 +550,20 @@ export const ZONES: ZoneDef[] = [
     darkness: [20, 360],
     items: 5,
     lootCap: 890,
+    floorLoot: [{ kind: 'diamond', count: 2 }],
+    caveIdol: true,
     creatures: [
+      { kind: 'crab', count: 34, minDepth: 5, maxDepth: 3999 },
       { kind: 'fish', count: 9, minDepth: 20, maxDepth: 400 },
+      { kind: 'bluetang', count: 6, minDepth: 20, maxDepth: 150 },
+      { kind: 'clownfish', count: 4, minDepth: 20, maxDepth: 110 },
       { kind: 'jelly', count: 8, minDepth: 300, maxDepth: 1300 },
       { kind: 'jelly', count: 3, group: [7, 9], minDepth: 300, maxDepth: 1300 },
       { kind: 'moonjelly', count: 9, minDepth: 300, maxDepth: 1300 },
       { kind: 'squid', count: 5, minDepth: 500, maxDepth: 1300 },
       { kind: 'angler', count: 12, minDepth: 1000, maxDepth: 3700 },
       { kind: 'whale', count: 3, minDepth: 400, maxDepth: 1100 },
-      { kind: 'mobydick', count: 1, minDepth: 400, maxDepth: 1100 },
+      { kind: 'whitewhale', count: 1, minDepth: 400, maxDepth: 1100 },
       { kind: 'shark', count: 3, minDepth: 40, maxDepth: 400 },
       { kind: 'orca', count: 5, minDepth: 60, maxDepth: 450 },
       { kind: 'orcacalf', count: 3, minDepth: 60, maxDepth: 450 },
@@ -587,9 +622,11 @@ export const ZONES: ZoneDef[] = [
       { kind: 'diamond', count: 2 },
     ],
     creatures: [
+      { kind: 'crab', count: 22, minDepth: 5, maxDepth: 3999 },
       { kind: 'orca', count: 4, minDepth: 90, maxDepth: 400 },
       { kind: 'orcacalf', count: 2, minDepth: 90, maxDepth: 400 },
       { kind: 'bluewhale', count: 2, minDepth: 25, maxDepth: 300 },
+      { kind: 'narwhal', count: 6, group: [2, 3], minDepth: 20, maxDepth: 200 },
     ],
     islands: [],
     wrecks: [{ x: 3400, kind: 'galleon' }],
@@ -661,6 +698,8 @@ export const ZONES: ZoneDef[] = [
   {
     name: 'Catalog',
     catalog: true,
+    baseZoom: 0.7,
+    dockZoom: 0.75,
     map: { x: 0, y: 0 },
     width: CATALOG.width,
     floor: CATALOG.floor,

@@ -9,8 +9,8 @@ import { updateWreckFx } from "./wreckfx";
 import { updateCreature } from "./creatures";
 import { DAY_SECONDS, NOON, START_DAY, daylight } from "../render/daylight";
 import { rainAt } from "../render/weather";
-import { AudioManager, RIG_DIM_GAIN } from "./audio";
-import { allAchievementsEarned, fullyUpgraded, loadSave, newSave, writeSave, type GearToggle, type SaveData, type SwitchMode } from "./save";
+import { AudioManager, distanceGain } from "./audio";
+import { allAchievementsEarned, fullyUpgraded, loadSave, newSave, writeSave, type GearToggle, type Difficulty, type SaveData, type SwitchMode } from "./save";
 import { GEAR, TRASH_GIFTS, STATS, UPGRADES, UPGRADE_ORDER, WEIGHTS, stockAt, type GearId, type Loadout, type UpgradeId } from "../data/upgrades";
 import { ULYSSES_REACH, ULYSSES_TAIL, ULYSSES_WEIGHTS } from "../art/ulysses";
 import { weightMounts, WEIGHT_Y, GATE_THRUSTER_BUBBLES, challengerBase, challengerWeights } from "../art/sub";
@@ -141,6 +141,8 @@ export interface Foam {
   life: number;
   max: number;
   spray: boolean;
+  /** Water level it lands on, when not the sea. */
+  water?: number;
 }
 
 export interface Dust {
@@ -196,6 +198,31 @@ export type DockSpot =
 const speechLife = (text: string) => SPEECH_TIME + (wrapBubble(text).length > 1 ? SPEECH_WRAP_EXTRA : 0);
 
 const SPOT_NOTES: Partial<Record<CreatureKind, { key: string; text: string; color: string }>> = {
+  bluetang: {
+    key: "bluetang",
+    text: "Hey, a blue tang fish!",
+    color: "#6CC5F0",
+  },
+  clownfish: {
+    key: "clownfish",
+    text: "Look, a clownfish!",
+    color: "#6CC5F0",
+  },
+  crab: {
+    key: "crab",
+    text: "A crab! Mind those pincers.",
+    color: "#6CC5F0",
+  },
+  spidercrab: {
+    key: "spidercrab",
+    text: "A spider crab! Look at those legs.",
+    color: "#6CC5F0",
+  },
+  narwhal: {
+    key: "narwhal",
+    text: "A narwhal! Look at that tusk.",
+    color: "#6CC5F0",
+  },
   bluewhale: {
     key: "bluewhale",
     text: "Wow, a blue whale! These gentle giants won't hurt us.",
@@ -218,9 +245,9 @@ const SPOT_NOTES: Partial<Record<CreatureKind, { key: string; text: string; colo
     text: "A sperm whale! Steer clear and don't make contact.",
     color: "#E5484D",
   },
-  mobydick: {
-    key: "mobydick",
-    text: "That white whale... Moby Dick! Steer clear and don't make contact.",
+  whitewhale: {
+    key: "whitewhale",
+    text: "The legendary white whale! Steer clear and don't make contact.",
     color: "#E5484D",
   },
   orca: { key: "orca", text: "An orca! Give the pod some room.", color: "#E5484D" },
@@ -292,6 +319,8 @@ const SINK_MIN_RAMP = 0.55;
 const SINK_ACCEL = 24;
 const SINK_MAX_FACTOR = 6;
 /** The sub counts as at the surface (refilling air) once it is above ENTER, until it sinks below STAY. */
+/** Casual: the share of a zone's collected loot that is back when the player returns. */
+const CASUAL_RESTOCK = 0.15;
 const SURFACE_ENTER = 26;
 const SURFACE_STAY = 38;
 /** The ship direction hint appears a little deeper than the air refill zone. */
@@ -352,7 +381,7 @@ const SHARK_DOCK_DEPTH = 36;
 const SHARK_SCAN_INTERVAL = 0.15;
 /** Depth in meters where the hammerhead's night vision starts, and the meters over which it fades fully in. */
 /** The share of a full battery each kind of prey the hammerhead eats refills, and the charge above which it is too full to eat. */
-const SHARK_PREY_ENERGY: Partial<Record<CreatureKind, number>> = { fish: 0.1, squid: 0.5 };
+const SHARK_PREY_ENERGY: Partial<Record<CreatureKind, number>> = { fish: 0.1, bluetang: 0.1, clownfish: 0.1, squid: 0.5 };
 const SHARK_FULL = 0.95;
 /** How much faster the hammerhead's tail beats at full boost: 1 is 100% faster, twice the normal speed. */
 /** Seconds after launch before the hammerhead's depth lock switches on, so it dives in naturally first, and then glides to a stop. */
@@ -458,6 +487,10 @@ export class Game {
   private previewShift = 0;
   bubbles: Bubble[] = [];
   foam: Foam[] = [];
+  /** The waterline of the air pocket the sub is floating in, or 0. */
+  private pocketLevel = 0;
+  private pocketSplashAt = 0;
+  private rippleIn = 0;
   /** How far the ship's bow is lifted (negative) or dipped, in radians. */
   shipPitch = 0;
   /** How far the ship's boost is engaged, 0 to 1, which also widens the camera. */
@@ -825,6 +858,8 @@ export class Game {
     return this.save.skin === "ulysses" ? Math.min(z, ULYSSES_DIVE_ZOOM) : z;
   }
 
+  /** The docked camera's pull-out for the scenery in view, 1 when there is none. */
+  private vista = 1;
   private shipZoomedOut = false;
   private shelfSky = 0;
 
@@ -845,6 +880,7 @@ export class Game {
   /** Whether the ship is in the oil rig's area, with a little give at the edge. */
   rigNear = false;
   private rigSky = 0;
+  private rigHeard = false;
   /** Where the waterline sat on screen, and how far the camera had risen, when the ship started leaving the rig. */
   private rigLeave: { from: number; sky: number } | null = null;
 
@@ -854,6 +890,11 @@ export class Game {
     if (!this.rigNear) return 1;
     const fit = (innerHeight * (0.5 + RIG_CAMERA_LIFT)) / (this.view.ui * RIG_HEIGHT);
     return Math.min(rig!.zoom, fit);
+  }
+
+  /** Every scenery pull-out goes through here, so its sounds fade with it; `boost` is the ship's boost pull-out. */
+  private pullOut(boost = 1) {
+    return Math.min(boost * this.shipZoom(), this.rigZoom()) * (this.world.def.dockZoom ?? 1);
   }
 
   /** Sizes the visible world area from the screen, the base scale and the current dive zoom. */
@@ -965,8 +1006,32 @@ export class Game {
     this.persist();
   }
 
-  newGame() {
-    this.loadGame(newSave());
+  newGame(difficulty: Difficulty) {
+    this.loadGame({ ...newSave(), difficulty });
+  }
+
+  get casual() {
+    return this.save.difficulty === "casual";
+  }
+
+  setDifficulty(difficulty: Difficulty) {
+    this.save.difficulty = difficulty;
+    const s = this.sub;
+    const w = this.world;
+    const buried = () => w.caveHit(s.x, s.y, this.subHalf, this.subAbove, this.subBelow);
+    const pocket = w.airPockets.find((p) => Math.abs(s.x - p.x) < p.r * 1.5);
+    const wasBuried = buried();
+    w.setAirPockets(this.casual);
+    // Filling in a pocket around the sub would bury it, so it drops back to the tunnel below.
+    if (this.mode === "diving" && pocket && !wasBuried && w.inCave(s.x) && buried()) {
+      s.x = pocket.x;
+      s.y = pocket.from * PX_PER_M;
+      s.vx = s.vy = 0;
+      this.depthHeld = false;
+      this.pocketLevel = 0;
+      this.snapCamera();
+    }
+    this.persist();
   }
 
   // ---- Economy -----------------------------------------------------------
@@ -1306,7 +1371,12 @@ export class Game {
     }
     const listenX = this.mode === "diving" ? this.sub.x : this.ship.x;
     const approach = rig && live ? clamp((RIG_MUSIC_SILENT + RIG_MUSIC_FADE - (rig.x - listenX)) / RIG_MUSIC_FADE, 0, 1) : 0;
-    this.audio.rigTick(dt, live && this.rigNear, !this.underwater, pipe, drill, pan, approach);
+    this.rigHeard = !!rig && live && Math.abs(listenX - rig.x) < rig.near + (this.rigHeard ? 200 : 0);
+    const aboard = this.mode === "docked" && this.rigNear;
+    this.audio.rigTick(dt, this.rigHeard, aboard, !this.underwater, pipe, drill, pan, approach);
+    // The sub never zooms out for the rig, but its rig loop still needs the room.
+    const heardZoom = !live ? 1 : this.mode === "docked" ? this.vista : this.rigHeard ? rig!.zoom : 1;
+    this.audio.setDistance(distanceGain(heardZoom), !this.underwater);
   }
 
   /** A zone's name, or question marks for a secret zone not yet visited. */
@@ -1422,7 +1492,7 @@ export class Game {
     let whaleDx = 0;
     if (this.mode === "diving" && !this.paused) {
       for (const c of this.world.creatures) {
-        if (c.kind !== "whale" && c.kind !== "bluewhale" && c.kind !== "mobydick") continue;
+        if (c.kind !== "whale" && c.kind !== "bluewhale" && c.kind !== "whitewhale") continue;
         const d = Math.hypot(c.x - this.sub.x, c.y - this.sub.y);
         if (d < whaleDist) {
           whaleDist = d;
@@ -1453,6 +1523,7 @@ export class Game {
       cavern !== undefined &&
       this.sub.y > this.world.abyssTop(this.sub.x) &&
       this.sub.y < this.world.abyssBottom(this.sub.x);
+    this.vista = this.mode === "docked" ? this.pullOut() : 1;
     const zoomTarget =
       this.mode === "diving"
         ? this.debugFast
@@ -1460,7 +1531,7 @@ export class Game {
           : inAbyss
             ? cavern
             : this.diveZoomBase() * (1 - (1 - BOOST_ZOOM) * 0.5 * this.subBoost)
-        : Math.min((1 - (1 - BOOST_ZOOM) * this.boost) * this.shipZoom(), this.rigZoom());
+        : this.pullOut(1 - (1 - BOOST_ZOOM) * this.boost);
     if (Math.abs(zoomTarget - this.zoom) > 0.001) {
       const step = damp(this.mode === "docked" && (this.world.def.polar?.shipZoom || this.world.def.rig) ? SHIP_ZOOM_RATE : this.mode === "diving" ? 1.2 : 1.6, dt);
       // Easing the view's size instead makes pulling in from the oil rig look as slow as pulling out.
@@ -1672,10 +1743,43 @@ export class Game {
       this.said.add("blood");
       this.say("Is this... blood?", "#E5484D");
     }
-    if (this.save.skin === "oceangate") this.say("I love carbon fiber.", "#FFFFFF");
     this.save.stats.dives++;
     this.emitBubbles(s.x, s.y + 10, 14, 40);
     this.emitSplash(s.x);
+  }
+
+  /** Splashes and ripples as the sub breaks, rides and leaves the water in an air pocket. */
+  private updatePocketWater(dt: number) {
+    const s = this.sub;
+    const level = this.world.waterline(s.x, s.y);
+    const was = this.pocketLevel;
+    const afloat = level > 0 && s.y < level + (was ? 55 : 30);
+    this.pocketLevel = afloat ? level : 0;
+    if (afloat !== was > 0) {
+      if (this.t - this.pocketSplashAt < 0.6) return;
+      this.pocketSplashAt = this.t;
+      const power = clamp(0.4 + Math.abs(s.vy) / 250, 0.4, 1) * (afloat ? 1 : 0.6);
+      this.emitPocketSplash(s.x, afloat ? level : was, power);
+      this.audio.play("splash", 0.7 * power, 0, 1.25, 0, true);
+    } else if (afloat && (this.rippleIn -= dt) <= 0) {
+      const moving = Math.abs(s.vx) > 30;
+      this.rippleIn = moving ? 0.18 : 0.9;
+      const x = s.x - (moving ? Math.sign(s.vx) : Math.random() - 0.5) * 40;
+      this.foam.push({ x, y: level, vx: (Math.random() - 0.5) * 20, vy: 0, r: 6 + Math.random() * 5, life: 1.2, max: 1.2, spray: false, water: level });
+    }
+  }
+
+  private emitPocketSplash(x: number, water: number, power: number) {
+    for (let i = 0; i < Math.round(36 * power); i++) {
+      const dir = Math.random() < 0.5 ? -1 : 1;
+      const life = 0.5 + Math.random() * 0.5;
+      this.foam.push({ x: x + (Math.random() - 0.5) * 60, y: water - 2, vx: dir * (15 + Math.random() * 90), vy: -(90 + Math.random() * 170) * power, r: 2.2 + Math.random() * 2.8, life, max: life, spray: true, water });
+    }
+    for (let i = 0; i < 8; i++) {
+      const dir = i % 2 ? 1 : -1;
+      const life = 0.8 + Math.random() * 0.8;
+      this.foam.push({ x: x + dir * (10 + Math.random() * 30), y: water, vx: dir * (30 + Math.random() * 70) * power, vy: 0, r: 6 + Math.random() * 7, life, max: life, spray: false, water });
+    }
   }
 
   private emitSplash(x: number) {
@@ -1871,7 +1975,8 @@ export class Game {
       this.unlockNote = null;
     }
     const a = inp.axis();
-    this.updateCruise(dt, a, s.y < SURFACE_Y);
+    const waterY = this.world.waterline(s.x, s.y);
+    this.updateCruise(dt, a, s.y < waterY + SURFACE_Y);
     if (this.cruise) a.y = this.cruise;
     const moving = Math.hypot(a.x, a.y) > 0.1;
     const cranks = inp.takeCranks();
@@ -1885,7 +1990,7 @@ export class Game {
       s.oxygen = this.maxOxygen;
       s.battery = this.maxBattery;
     }
-    const airborne = s.y < SURFACE_Y;
+    const airborne = s.y < waterY + SURFACE_Y;
     if (inp.pressed("drop") && this.weightsOn) this.dropWeights();
     for (const [action, key, owned] of [
       ["lamp", "lamp", this.up.light],
@@ -1908,7 +2013,7 @@ export class Game {
         this.say("Depth locked", "#9CF2C4");
       }
     }
-    if (this.depthHeld && (s.battery <= 0 || s.y < SURFACE_Y)) this.releaseDepth();
+    if (this.depthHeld && (s.battery <= 0 || airborne)) this.releaseDepth();
     else if (inp.pressed("hold")) {
       if (this.depthHeld) this.releaseDepth();
       else if (!this.atSurface && !airborne && s.battery > 0) {
@@ -1940,8 +2045,8 @@ export class Game {
     }
 
     if (this.weightsOn) s.vy += WEIGHTS.pull * dt;
-    if (s.y < SURFACE_Y)
-      s.vy += SURFACE_GRAVITY * clamp((SURFACE_Y - s.y) / SURFACE_RAMP, 0, 1) * dt;
+    if (s.y < waterY + SURFACE_Y)
+      s.vy += SURFACE_GRAVITY * clamp((waterY + SURFACE_Y - s.y) / SURFACE_RAMP, 0, 1) * dt;
 
     const drag = Math.exp(-2.4 * dt);
     const top = 250 * speed;
@@ -1954,7 +2059,7 @@ export class Game {
       s.vy *= limit / sp;
     }
 
-    const sinkDepth = s.y / PX_PER_M;
+    const sinkDepth = (s.y - waterY) / PX_PER_M;
     if (this.depthHeld) {
       const steering = Math.abs(a.y) > 0.1;
       if (steering) this.holdSteering = true;
@@ -1962,7 +2067,7 @@ export class Game {
         if (this.holdSteering) {
           this.holdSteering = false;
           const lead = HOLD_COAST_M * PX_PER_M * Math.min(1, Math.abs(s.vy) / top);
-          this.holdY = Math.max(SURFACE_Y + 1, s.y + Math.sign(s.vy) * lead);
+          this.holdY = Math.max(waterY + SURFACE_Y + 1, s.y + Math.sign(s.vy) * lead);
           this.holdRate = lead > 1 ? Math.abs(s.vy) / lead : 6;
         }
         s.vy = (this.holdY - s.y) * this.holdRate;
@@ -2081,12 +2186,14 @@ export class Game {
 
     this.driving = moving && s.battery > 0;
     const wasSurfaced = this.atSurface;
-    this.atSurface = s.y < (this.atSurface ? SURFACE_STAY : SURFACE_ENTER);
+    this.atSurface = s.y < this.world.waterline(s.x, s.y) + (this.atSurface ? SURFACE_STAY : SURFACE_ENTER);
     this.shipHint = s.y < (this.shipHint ? SHIP_HINT_STAY : SHIP_HINT_ENTER);
     const surfaced = this.atSurface;
-    if (surfaced && !wasSurfaced && this.airLow) this.audio.play("breathResurface");
+    if (surfaced && !wasSurfaced && this.airLow)
+      this.audio.play("breathResurface", 1, 0, 1, 0, this.world.waterline(s.x, s.y) > 0);
     if (surfaced) this.airLow = false;
     else if (s.oxygen <= this.maxOxygen * LOW_AIR) this.airLow = true;
+    this.updatePocketWater(dt);
     if (this.lampOn) s.battery = Math.max(0, s.battery - STATS.lampDrain[this.up.light] * dt);
     const electrolysis = this.gear.electrolysis && s.battery > 0;
     if (this.electrolysisOn && !electrolysis && !surfaced)
@@ -2127,13 +2234,7 @@ export class Game {
     this.warning =
       (!surfaced && s.oxygen < this.airWarnAt) ||
       depth > this.depthRating - 10;
-    this.audio.depthSounds(
-      depth / this.depthRating,
-      s.y,
-      dt,
-      this.up.plating === UPGRADES.plating.levels.length - 1,
-      Math.abs(s.vx) > Math.abs(s.vy),
-    );
+    this.audio.depthCreaks(this.depthRating - depth);
     this.pinSpeech(
       "rudders",
       s.battery <= 0,
@@ -2670,7 +2771,7 @@ export class Game {
   private creatureCircles(c: Creature) {
     const def = CREATURES[c.kind];
     const pitch =
-      c.kind === "whale" || c.kind === "mobydick"
+      c.kind === "whale" || c.kind === "whitewhale"
         ? whalePitch(c)
         : c.kind === "orca"
           ? whalePitch(c) + ORCA_TILT
@@ -2751,6 +2852,10 @@ export class Game {
       if (!this.inSight.has(c.kind)) continue;
       this.spotted.add(note.key);
       this.say(note.text, note.color);
+    }
+    if (!this.spotted.has("friends") && this.world.creatures.some((c) => c.duo && Math.hypot(c.x - this.sub.x, c.y - this.sub.y) < 260)) {
+      this.spotted.add("friends");
+      this.say("Wait, is that those two? Just keep swimming!", "#6CC5F0");
     }
   }
 
@@ -2978,9 +3083,12 @@ export class Game {
       squid: "Squeezed by a squid!",
       angler: "Anglerfish ambush!",
       whale: "Hit by a whale!",
-      mobydick: "Hit by Moby Dick!",
+      whitewhale: "Hit by the white whale!",
       orca: "Hit by an orca!",
       orcacalf: "",
+      narwhal: "",
+      crab: "",
+      spidercrab: "",
       stingray: "",
       manta: "",
       turtle: "",
@@ -2991,6 +3099,8 @@ export class Game {
       colossal: "Caught by a colossal squid!",
       giant: "Caught by a giant squid!",
       fish: "Bonked by a fish!",
+      bluetang: "Bonked by a fish!",
+      clownfish: "Bonked by a fish!",
       jelly: "Stung!",
       moonjelly: "Stung!",
       pressure: "Hull crushed!",
@@ -3014,10 +3124,15 @@ export class Game {
         "Colossal squid ambush from the dark and lunge from far away. Sonar spots them early; give them a wide berth.",
       giant: "Giant squid ambush from the dark and lunge from far away. Sonar spots them early; give them a wide berth.",
       whale: "Sperm whales ignore you, but they are enormous and slow to turn. Keep clear of them.",
-      mobydick: "Call him what you like, he is still a sperm whale: enormous and slow to turn. Keep clear of him.",
+      whitewhale: "Legend or not, he is still a sperm whale: enormous and slow to turn. Keep clear of him.",
       orca: "Orcas cruise in a pod, but bump one and it will chase you until you dock or outrun it. Give them room.",
       orcacalf: "",
+      narwhal: "",
+      crab: "",
+      spidercrab: "",
       fish: "",
+      bluetang: "",
+      clownfish: "",
       jelly: "",
       moonjelly: "",
       pressure: `Your plating is only safe to ${this.depthRating} m. Upgrade it to go deeper.`,
@@ -3098,6 +3213,14 @@ export class Game {
     this.persist();
   }
 
+  /** Casual brings some collected loot back, if the player has dived since leaving, so ferrying to and fro gains nothing. */
+  private restock(zone: number) {
+    const left = this.save.leftAt[zone];
+    const taken = this.save.caveLoot[zone];
+    if (!this.casual || left === undefined || this.save.stats.dives <= left || !taken?.length) return;
+    for (let n = Math.ceil(taken.length * CASUAL_RESTOCK); n > 0; n--) taken.splice(Math.floor(Math.random() * taken.length), 1);
+  }
+
   /** Builds a zone with the same loot and trash as last time, minus what was taken. */
   private enterZone(zone: number) {
     const kept = (this.save.trash[zone] ??= []);
@@ -3105,6 +3228,7 @@ export class Game {
     this.growWait = 0;
     const world = new World(zone, kept, this.save.caveLoot[zone] ?? [], seed, this.save.salvage);
     this.applyRegrow(zone, world);
+    world.setAirPockets(this.casual);
     return world;
   }
 
@@ -3131,7 +3255,7 @@ export class Game {
     setTimeout(
       () =>
         this.ui.showAchievement(
-          `Achievement unlocked: Squeaky Clean · ${name}`,
+          `Achievement unlocked: ${ZONES[zone].trashAward} · ${name}`,
           gift ? "A thank-you gift is waiting in the island shops." : "Every piece of trash collected.",
         ),
       1500,
@@ -3321,7 +3445,7 @@ export class Game {
     for (let i = fish.length - 1; i >= 0; i--) {
       const c = fish[i];
       const energy = SHARK_PREY_ENERGY[c.kind];
-      if (!energy || c.state === "dead") continue;
+      if (!energy || c.state === "dead" || c.duo) continue;
       if (!this.creatureCircles(c).some(([x, y, r]) => (x - s.x) ** 2 + (y - s.y) ** 2 < (r + SUB_RADIUS) ** 2)) continue;
       fish.splice(i, 1);
       s.battery = Math.min(this.maxBattery, s.battery + this.maxBattery * energy);
@@ -3482,7 +3606,9 @@ export class Game {
     tr.t += dt;
     if (tr.t >= 0.5 && !tr.switched) {
       tr.switched = true;
+      this.save.leftAt[this.save.zone] = this.save.stats.dives;
       this.save.zone = tr.to.zone;
+      this.restock(this.save.zone);
       this.world = this.enterZone(this.save.zone);
       this.applyZoneSwitches(false);
       this.ship.x = tr.x ?? (tr.to.side === "west" ? SHIP_MARGIN + 40 : this.world.width - SHIP_MARGIN - 40);
@@ -3583,7 +3709,7 @@ export class Game {
         }
       }
       const near = this.mode === "docked" ? 1 : 1 - Math.abs(this.ship.x - this.sub.x) / SHIP_SPLASH_RANGE;
-      const dim = this.mode === "docked" && this.rigNear ? RIG_DIM_GAIN : 1;
+      const dim = this.mode === "docked" ? distanceGain(this.vista) : 1;
       if (near > 0) this.audio.play("splash", 0.15 * near * dim);
     }
   }
@@ -3654,11 +3780,11 @@ export class Game {
       if (p.spray) {
         p.vy += 520 * dt;
         p.y += p.vy * dt;
-        if (p.vy > 0 && p.y > waveY(p.x, this.t) + 4) p.life = 0;
+        if (p.vy > 0 && p.y > (p.water ?? waveY(p.x, this.t)) + 4) p.life = 0;
       } else {
         p.vx *= Math.exp(-1.2 * dt);
         p.r += 14 * dt;
-        p.y = waveY(p.x, this.t) + 4;
+        p.y = (p.water ?? waveY(p.x, this.t)) + 4;
       }
     }
     this.foam = this.foam.filter((p) => p.life > 0);
@@ -3736,7 +3862,7 @@ export class Game {
       b.y += b.vy * dt;
       b.life -= dt;
     }
-    this.bubbles = this.bubbles.filter((b) => b.life > 0 && b.y > 4);
+    this.bubbles = this.bubbles.filter((b) => b.life > 0 && b.y > this.world.waterline(b.x, b.y) + 4);
     for (const p of this.popups) {
       p.y -= 30 * dt;
       p.life -= dt;
@@ -3807,6 +3933,7 @@ export class Game {
   }
 
   private resetSub(keepBeast = false) {
+    this.pocketLevel = 0;
     this.deepWarned = false;
     this.weightsOn = this.gear.weights;
     this.lostBumpers = [];

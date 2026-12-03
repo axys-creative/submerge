@@ -2,6 +2,8 @@ import { MONSTER_SCALE } from "../config";
 
 export type CreatureKind =
   | "fish"
+  | "bluetang"
+  | "clownfish"
   | "jelly"
   | "moonjelly"
   | "shark"
@@ -11,7 +13,10 @@ export type CreatureKind =
   | "whale"
   | "orca"
   | "orcacalf"
-  | "mobydick"
+  | "narwhal"
+  | "crab"
+  | "spidercrab"
+  | "whitewhale"
   | "stingray"
   | "manta"
   | "colossal"
@@ -43,6 +48,61 @@ export const TURTLE_SCALES = [0.75, 0.85, 0.95];
 export const turtleScale = (tint: number) => TURTLE_SCALES[Math.floor(tint * 3) % 3];
 const TURTLE_MAX = TURTLE_SCALES[TURTLE_SCALES.length - 1];
 export const JELLY_SCALE = 0.5;
+/** Which of `n` color shades a creature wears, independent of its size, which also comes from the tint. */
+export const shadeOf = (tint: number, n: number) => Math.floor(tint * 997) % n;
+/** How many shades each kind comes in; its drawing lists that many colors. */
+export const SHADE_COUNT = { bluetang: 3, clownfish: 3 };
+/** A tint that gives size `size` (0 to 2) in shade `shade` of `n`. */
+export const tintFor = (size: number, shade: number, n: number) => {
+  let m = Math.ceil((size * 997) / 3);
+  while (m % n !== shade) m++;
+  return (m + 0.5) / 997;
+};
+/** Crab image pixels to world px, in three sizes: the largest is about 46 px across the legs. */
+const CRAB_SCALES = [0.4, 0.6, 0.8];
+export const crabScale = (tint: number) => 0.07 * CRAB_SCALES[Math.floor(tint * 3) % 3];
+/** Left-side crab legs, top to bottom, as image points where each joins the shell and where it ends. */
+export const CRAB_LEGS: { root: [number, number]; tip: [number, number] }[] = [
+  { root: [290, 545], tip: [105, 372] },
+  { root: [335, 585], tip: [91, 690] },
+  { root: [365, 620], tip: [172, 779] },
+  { root: [390, 650], tip: [300, 800] },
+];
+/** How an animal that walks the sea floor is placed and moved. Image values are in its reference picture's pixels. */
+export interface Walker {
+  scale: (tint: number) => number;
+  /** The image point the creature's position refers to. */
+  center: [number, number];
+  /** The image height that rests on the floor; set above the lowest feet so they sink in. */
+  ground: number;
+  /** Image x of every foot, in the order the drawing reads `feet`. */
+  feet: number[];
+  /** The most a foot may reach down or up to meet the ground, in image px. */
+  maxDrop: number;
+  walk: number;
+  scuttle: number;
+  /** How near the sub must be to raise the claws, and to scuttle away. */
+  notice: number;
+  flee: number;
+  /** Half the width used to read the slope, and the steepest slope it will stand on. */
+  half: number;
+  steep: number;
+}
+/** Spider crab sizes: the largest is about 135 px across. */
+const SPIDER_CRAB_SCALES = [0.5, 0.65, 0.8];
+export const WALKERS: Partial<Record<CreatureKind, Walker>> = {
+  crab: { scale: crabScale, center: [490, 520], ground: 528, feet: [...CRAB_LEGS.map((l) => l.tip[0]), ...CRAB_LEGS.map((l) => 980 - l.tip[0])], maxDrop: 70, walk: 26, scuttle: 70, notice: 170, flee: 85, half: 25, steep: 0.9 },
+  // slower and more wary of steep ground than the little crab
+  spidercrab: { scale: (tint) => 0.29 * SPIDER_CRAB_SCALES[Math.floor(tint * 3) % 3], center: [321, 150], ground: 310, feet: [44, 50, 82, 130, 186, 515, 580, 557, 518, 488], maxDrop: 110, walk: 11, scuttle: 32, notice: 220, flee: 120, half: 45, steep: 0.65 },
+};
+/** Narwhal image pixels to world px: about 205 px of body and 275 with the tusk. */
+export const NARWHAL_SCALE = 0.3;
+const REEF_FISH_SCALES = [0.9, 1, 1.1];
+export const reefFishScale = (tint: number) => REEF_FISH_SCALES[Math.floor(tint * 3) % 3];
+/** Kinds whose schools stay together. */
+export const isReefFish = (k: CreatureKind) => k === "bluetang" || k === "clownfish";
+/** Kinds that spawn and flee as schools. */
+export const isSchoolFish = (k: CreatureKind) => k === "fish" || isReefFish(k);
 /** How much bigger the whale shark is drawn than its 460 px design. */
 export const WHALE_SHARK_SCALE = 1.25;
 /** Moon jellies come in three sizes, the smallest one and a half times as big as the jellyfish, picked by the same third of the tint. */
@@ -64,8 +124,8 @@ export const anglerRelSize = (tint: number) => ANGLER_SCALES[anglerIndex(tint)] 
 
 /** How much bigger the sperm whale is drawn and collides than its base 480 px design. */
 export const WHALE_SCALE = 1.5;
-/** Moby Dick is a sperm whale about 40% bigger again. */
-export const MOBY_DICK_SCALE = WHALE_SCALE * 1.125 * 1.25;
+/** The white whale is a sperm whale about 40% bigger again. */
+export const WHITE_WHALE_SCALE = WHALE_SCALE * 1.125 * 1.25;
 
 /** How much bigger the blue whale is drawn than its base 640 px design: about 45 m against a 6 m great white. */
 export const BLUE_WHALE_SCALE = 1.83;
@@ -97,6 +157,8 @@ export const BACKGROUND_KINDS: CreatureKind[] = ["bluewhale"];
 
 export const CREATURES: Record<CreatureKind, CreatureDef> = {
   fish: { name: "Fish", radius: 10, harmful: false },
+  bluetang: { name: "Blue Tang", radius: 8.4, harmful: false },
+  clownfish: { name: "Clownfish", radius: 7.2, harmful: false },
   jelly: { name: "Jellyfish", radius: 16 * JELLY_SCALE, harmful: false },
   moonjelly: { name: "Moon Jelly", radius: 18 * MOON_JELLY_MAX, harmful: false },
   shark: { name: "Great White Shark", radius: 30 * SHARK_SCALE * GREAT_WHITE_MAX, harmful: true },
@@ -125,6 +187,9 @@ export const CREATURES: Record<CreatureKind, CreatureDef> = {
       ] as [number, number][]
     ).map(([dx, r]): [number, number] => [dx * ORCA_SCALE, r * ORCA_SCALE]),
   },
+  narwhal: { name: "Narwhal", radius: 36, harmful: false },
+  crab: { name: "Crab", radius: 16, harmful: false },
+  spidercrab: { name: "Spider Crab", radius: 24, harmful: false },
   orcacalf: { name: "Orca Calf", radius: 44 * ORCA_CALF_SCALE, harmful: false },
   whale: {
     name: "Sperm Whale",
@@ -139,9 +204,9 @@ export const CREATURES: Record<CreatureKind, CreatureDef> = {
       ] as [number, number][]
     ).map(([dx, r]): [number, number] => [dx * WHALE_SCALE, r * WHALE_SCALE]),
   },
-  mobydick: {
-    name: "Moby Dick",
-    radius: 130 * MOBY_DICK_SCALE,
+  whitewhale: {
+    name: "White Whale",
+    radius: 130 * WHITE_WHALE_SCALE,
     harmful: true,
     body: (
       [
@@ -150,13 +215,15 @@ export const CREATURES: Record<CreatureKind, CreatureDef> = {
         [-70, 80],
         [-170, 48],
       ] as [number, number][]
-    ).map(([dx, r]): [number, number] => [dx * MOBY_DICK_SCALE, r * MOBY_DICK_SCALE]),
+    ).map(([dx, r]): [number, number] => [dx * WHITE_WHALE_SCALE, r * WHITE_WHALE_SCALE]),
   },
 };
 
 /** How far from its center each kind is drawn, in world px: sizes sonar outlines and keeps big animals from popping in or out at the screen edge. */
 export const CREATURE_EXTENT: Record<CreatureKind, number> = {
   fish: 36,
+  bluetang: 21,
+  clownfish: 19,
   jelly: 70 * JELLY_SCALE,
   moonjelly: 110 * MOON_JELLY_MAX,
   shark: 110 * SHARK_LENGTH * SHARK_SCALE * GREAT_WHITE_MAX,
@@ -165,8 +232,11 @@ export const CREATURE_EXTENT: Record<CreatureKind, number> = {
   angler: 80 * ANGLER_MAX,
   orca: 215 * ORCA_SCALE,
   orcacalf: 215 * ORCA_CALF_SCALE,
+  narwhal: 465 * NARWHAL_SCALE,
+  crab: 29,
+  spidercrab: 76,
   whale: 270 * WHALE_SCALE,
-  mobydick: 270 * MOBY_DICK_SCALE,
+  whitewhale: 270 * WHITE_WHALE_SCALE,
   stingray: 130 * STINGRAY_SCALE,
   manta: 170 * 0.75,
   turtle: 70 * TURTLE_MAX,

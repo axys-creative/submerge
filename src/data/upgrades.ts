@@ -222,31 +222,31 @@ export const UPGRADES: Record<UpgradeId, UpgradeDef> = {
   hull: {
     title: "Bumpers",
     blurb:
-      "Each upgrade adds a shield that soaks up one bump from sharks and squid. Docking repairs them.",
+      "Each upgrade adds a bumper that soaks up one bump from sharks and squid. Docking repairs them.",
     stock: [
       { zones: [0], shop: GULL },
       { zones: [2], shop: LANTERN },
       { zones: [4], shop: PIER },
     ],
     levels: [
-      { name: "Bare Hull", cost: 0, effect: "No shields, the first hit sinks you" },
+      { name: "Bare Hull", cost: 0, effect: "No bumpers, the first hit sinks you" },
       {
         name: "Bow Bumper",
         cost: 400,
-        effect: `${STATS.maxHull[1]} shield`,
-        gain: `+${STATS.maxHull[1] - STATS.maxHull[0]} shield`,
+        effect: `${STATS.maxHull[1]} bumper`,
+        gain: `+${STATS.maxHull[1] - STATS.maxHull[0]} bumper`,
       },
       {
         name: "Full Fenders",
         cost: 1400,
-        effect: `${STATS.maxHull[2]} shields`,
-        gain: `+${STATS.maxHull[2] - STATS.maxHull[1]} ${STATS.maxHull[2] - STATS.maxHull[1] === 1 ? "shield" : "shields"}`,
+        effect: `${STATS.maxHull[2]} bumpers`,
+        gain: `+${STATS.maxHull[2] - STATS.maxHull[1]} ${STATS.maxHull[2] - STATS.maxHull[1] === 1 ? "bumper" : "bumpers"}`,
       },
       {
         name: "Armor Cage",
         cost: 3000,
-        effect: `${STATS.maxHull[3]} shields`,
-        gain: `+${STATS.maxHull[3] - STATS.maxHull[2]} ${STATS.maxHull[3] - STATS.maxHull[2] === 1 ? "shield" : "shields"}`,
+        effect: `${STATS.maxHull[3]} bumpers`,
+        gain: `+${STATS.maxHull[3] - STATS.maxHull[2]} ${STATS.maxHull[3] - STATS.maxHull[2] === 1 ? "bumper" : "bumpers"}`,
       },
     ],
   },

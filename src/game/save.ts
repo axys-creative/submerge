@@ -1,4 +1,4 @@
-import { SAVE_KEY } from '../config';
+import { canWriteSlot, slot, slotKey } from './players';
 import { GEAR, TRASH_GIFTS, UPGRADES, UPGRADE_ORDER, type Loadout, type UpgradeId } from '../data/upgrades';
 import { SKINS, type SkinId } from '../data/skins';
 import { ITEM_KINDS, type ItemKind } from '../data/items';
@@ -16,8 +16,11 @@ export type SwitchMode = 'off' | 'on' | 'auto';
 export type GearToggle = 'scrubbers' | 'electrolysis' | 'weights' | 'radio';
 export const GEAR_TOGGLES: GearToggle[] = ['scrubbers', 'electrolysis', 'weights', 'radio'];
 
+export type Difficulty = 'casual' | 'challenge';
+
 export interface SaveData {
   v: 1;
+  difficulty: Difficulty;
   money: number;
   upgrades: Loadout;
   /** Levels worn below the bought one, chosen in settings; an upgrade not listed uses its bought level. */
@@ -52,6 +55,8 @@ export interface SaveData {
   trash: Record<number, number[]>;
   /** Loot slots already taken per zone index (cave loot, floor items and chests); nothing restocks. */
   caveLoot: Record<number, number[]>;
+  /** The dive count when each zone was last sailed away from. */
+  leftAt: Record<number, number>;
   /** Per-zone seed that lays out the same loot every visit. */
   lootSeed: Record<number, number>;
   /** Cargo lost in the last wreck, waiting where the sub sank. */
@@ -93,13 +98,15 @@ export function fullyUpgraded(s: SaveData) {
     s.candles >= GEAR.candles.max &&
     s.scrubbers &&
     s.electrolysis &&
-    s.weights
+    s.weights &&
+    s.radio
   );
 }
 
 export function newSave(): SaveData {
   return {
     v: 1,
+    difficulty: 'challenge',
     money: 0,
     upgrades: { plating: 0, oxygen: 0, battery: 0, hull: 0, light: 0, sonar: 0, propeller: 0, cargo: 0 },
     equipped: {},
@@ -120,6 +127,7 @@ export function newSave(): SaveData {
     explored: {},
     trash: {},
     caveLoot: {},
+    leftAt: {},
     regrowHeld: {},
     regrowDue: {},
     lootSeed: {},
@@ -146,6 +154,7 @@ const num = (v: unknown, lo: number, hi: number, fallback: number) =>
 export function sanitize(raw: any): SaveData | null {
   if (!raw || typeof raw !== 'object' || raw.v !== 1) return null;
   const s = newSave();
+  if (raw.difficulty === 'casual') s.difficulty = 'casual';
   s.money = Math.floor(num(raw.money, 0, 1e9, 0));
   for (const id of UPGRADE_ORDER) {
     s.upgrades[id] = Math.floor(num(raw.upgrades?.[id], 0, UPGRADES[id].levels.length - 1, 0));
@@ -161,8 +170,8 @@ export function sanitize(raw: any): SaveData | null {
       ? [...new Set<number>(used.map((n: unknown) => Math.floor(num(n, -1, slots, -1))).filter((n: number) => n >= 0 && n < slots))]
       : Array.from({ length: Math.min(s.upgrades[id], slots) }, (_, i) => i);
   }
-  if (typeof raw.skin === 'string' && raw.skin in SKINS) s.skin = raw.skin as SkinId;
-  if (Array.isArray(raw.skins)) s.skins = [...new Set<SkinId>(['standard', ...raw.skins.filter((k: unknown): k is SkinId => typeof k === 'string' && k in SKINS)])];
+  if (typeof raw.skin === 'string' && Object.hasOwn(SKINS, raw.skin)) s.skin = raw.skin as SkinId;
+  if (Array.isArray(raw.skins)) s.skins = [...new Set<SkinId>(['standard', ...raw.skins.filter((k: unknown): k is SkinId => typeof k === 'string' && Object.hasOwn(SKINS, k))])];
   if (!s.skins.includes(s.skin)) s.skins.push(s.skin);
   s.zone = Math.floor(num(raw.zone, 0, ZONES.length - 1, 0));
   s.shipX = num(raw.shipX, 0, ZONES[s.zone].width, s.shipX);
@@ -189,6 +198,10 @@ export function sanitize(raw: any): SaveData | null {
   for (let z = 0; z < ZONES.length; z++) {
     const t = raw.caveLoot?.[z];
     if (Array.isArray(t)) s.caveLoot[z] = [...new Set(t.map((n: unknown) => Math.floor(num(n, 0, 999, -1))).filter((n: number) => n >= 0))].slice(0, 1000);
+  }
+  for (let z = 0; z < ZONES.length; z++) {
+    const n = raw.leftAt?.[z];
+    if (typeof n === 'number' && Number.isFinite(n)) s.leftAt[z] = Math.max(0, Math.floor(n));
   }
   for (const key of ['regrowHeld', 'regrowDue'] as const) {
     for (let z = 0; z < ZONES.length; z++) {
@@ -233,9 +246,9 @@ export function sanitize(raw: any): SaveData | null {
   return s;
 }
 
-export function loadSave(): SaveData | null {
+export function loadSave(index = slot): SaveData | null {
   try {
-    const text = localStorage.getItem(SAVE_KEY);
+    const text = localStorage.getItem(slotKey(index));
     return text ? sanitize(JSON.parse(text)) : null;
   } catch {
     return null;
@@ -243,8 +256,9 @@ export function loadSave(): SaveData | null {
 }
 
 export function writeSave(s: SaveData): boolean {
+  if (!canWriteSlot()) return false;
   try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify(s));
+    localStorage.setItem(slotKey(slot), JSON.stringify(s));
     return true;
   } catch {
     return false;

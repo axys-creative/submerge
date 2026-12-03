@@ -1,6 +1,6 @@
 import { mixColor, mulberry32, rrect } from '../util';
 import { ISLAND_WIDTH } from '../config';
-import { drawTankShape, drawShipPropeller, logo } from './sub';
+import { drawTankShape, drawShipPropeller, drawLogo } from './sub';
 import type { SkinId } from '../data/skins';
 import { drawCoral } from './coral';
 import { drawBones, type BoneKind } from './bones';
@@ -373,7 +373,7 @@ export function drawShip(ctx: CanvasRenderingContext2D, t: number, facing: 1 | -
   drawShipPropeller(ctx, prop, propLevel, c.dark, c.accent);
   if (snow) drawShipSnow(ctx);
 
-  if (skin === 'oceangate' && logo.complete && logo.naturalWidth) {
+  if (skin === 'oceangate') {
     ctx.save();
     ctx.translate(56, 0);
     ctx.rotate(-0.06);
@@ -381,7 +381,7 @@ export function drawShip(ctx: CanvasRenderingContext2D, t: number, facing: 1 | -
     ctx.fillStyle = '#F1F4F8';
     rrect(ctx, -40.5, -15, 81, 30, 6);
     ctx.fill();
-    ctx.drawImage(logo, -36, -12, 72, 24);
+    drawLogo(ctx, 72);
     ctx.restore();
     return;
   }

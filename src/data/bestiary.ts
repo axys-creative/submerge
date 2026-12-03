@@ -1,7 +1,7 @@
 import { ZONES } from './zones';
 import { CREATURES, type CreatureKind } from './creatures';
 
-const UNLISTED: CreatureKind[] = ['leviathan', 'mobydick', 'orcacalf'];
+const UNLISTED: CreatureKind[] = ['leviathan', 'whitewhale', 'orcacalf'];
 
 /** Every animal the catalog tracks, in the order they first show up across the zones. */
 export const BESTIARY: CreatureKind[] = [];
@@ -22,7 +22,11 @@ ZONES.forEach((z, i) => {
 export const creatureName = (k: CreatureKind) => CREATURES[k].name;
 
 export const BEHAVIOR: Record<Exclude<CreatureKind, 'leviathan'>, string> = {
+  crab: 'Scuttles along the sea floor and raises its claws if you come near.',
+  spidercrab: 'A giant on long thin legs that creeps along the deeper floor.',
   fish: 'Darts away in schools when you get close.',
+  bluetang: 'Cruises the reef in tight schools and scatters when you get close.',
+  clownfish: 'Bright striped fish that stick together and scatter when you get close.',
   jelly: 'Drifts with the current, glowing softly.',
   moonjelly: 'A big, slow drifter with a soft glow.',
   shark: 'Gives chase when you come near, but even a stock propeller outswims it.',
@@ -37,8 +41,9 @@ export const BEHAVIOR: Record<Exclude<CreatureKind, 'leviathan'>, string> = {
   bigfin: 'Drifts in the deep on long, harmless arms.',
   orca: 'Cruises in pods. Bump one and it hunts you down.',
   orcacalf: 'Stays close to its mother.',
+  narwhal: 'Cruises the icy water in small pods, long tusk first.',
   whale: 'Cruises slowly, and now and then dives deep before returning.',
-  mobydick: 'Dives like any sperm whale, but lunges when you get close.',
+  whitewhale: 'Dives like any sperm whale, but lunges when you get close.',
   colossal: 'Ambushes from far away with a sudden lunge.',
   giant: 'Lunges with its long tentacles when you get close.',
 };

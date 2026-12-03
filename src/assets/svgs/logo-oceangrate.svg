@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 220" width="820" height="220">
+  <defs>
+    <clipPath id="circleClip">
+      <circle cx="110" cy="110" r="88" />
+    </clipPath>
+  </defs>
+
+  <!-- Emblem Group -->
+  <g clip-path="url(#circleClip)">
+    <!-- Outer Teal Ring Base -->
+    <circle cx="110" cy="110" r="88" fill="#138E9B" />
+
+    <!-- Navy Inner Crescent / Swirl -->
+    <path d="M 198 110 A 88 88 0 1 1 62 36 C 102 22 152 38 175 78 C 145 55 102 52 75 78 C 48 104 52 150 86 168 C 118 184 158 172 178 144 L 198 110 Z" fill="#0B2E4E" />
+
+    <!-- White Negative Space Swirl Cutout -->
+    <path d="M 192 98 C 165 55 108 44 68 74 C 35 99 36 152 74 176 C 108 197 156 186 180 154 C 154 175 112 178 85 156 C 58 134 58 95 85 75 C 112 55 156 64 182 98 Z" fill="#FFFFFF" />
+
+    <!-- Inner Teal Wave Crest -->
+    <path d="M 122 114 C 142 104 168 112 178 134 C 186 152 172 178 142 186 C 162 172 166 148 152 136 C 138 124 120 128 112 138 C 108 128 112 118 122 114 Z" fill="#138E9B" />
+  </g>
+
+  <!-- Outer Clean Stroke -->
+  <circle cx="110" cy="110" r="88" fill="none" stroke="#138E9B" stroke-width="4" />
+
+  <!-- Wordmark -->
+  <text x="235" y="133" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-weight="800" font-size="64" letter-spacing="2">
+    <tspan fill="#0B2E4E">OCEAN</tspan><tspan fill="#138E9B">GRATE</tspan>
+  </text>
+</svg>

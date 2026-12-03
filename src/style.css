@@ -1,4 +1,36 @@
 /* Chunky, rounded, flat: white panels on the sea, with buttons that press down. */
+@font-face {
+  font-family: 'Fredoka';
+  font-weight: 500 700;
+  font-display: swap;
+  src: url('/fonts/fredoka-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: 'Fredoka';
+  font-weight: 500 700;
+  font-display: swap;
+  src: url('/fonts/fredoka-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Nunito';
+  font-weight: 700 900;
+  font-display: swap;
+  src: url('/fonts/nunito-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: 'Nunito';
+  font-weight: 700 900;
+  font-display: swap;
+  src: url('/fonts/nunito-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 :root {
   --ink: #14245a;
   --ink-soft: #5d6c9a;
@@ -855,10 +887,15 @@ textarea:focus {
   max-width: 560px;
 }
 
+.title-brand {
+  position: relative;
+  font-size: clamp(60px, 15vw, 120px);
+}
+
 .logo {
   margin: 0;
   font-family: var(--display);
-  font-size: clamp(60px, 15vw, 120px);
+  font-size: 1em;
   font-weight: 700;
   line-height: 0.95;
   letter-spacing: -0.01em;
@@ -867,9 +904,54 @@ textarea:focus {
 }
 
 @media (orientation: landscape) and (max-height: 520px) {
-  .logo {
+  .title-brand {
     font-size: clamp(40px, 15vh, 64px);
+  }
+
+  .logo {
     text-shadow: 0 4px 0 var(--coral), 0 8px 16px rgba(10, 18, 50, 0.4);
+  }
+}
+
+.logo span {
+  display: inline-block;
+}
+
+/* The clip lasts only while the letters rise, so it never cuts the resting shadow. */
+.intro .logo {
+  animation: logo-clip 1.15s backwards;
+}
+
+.intro .logo span {
+  animation: letter-up 0.55s cubic-bezier(0.2, 0.9, 0.3, 1.15) calc(0.15s + var(--i) * 0.065s) backwards;
+}
+
+.intro > :not(.title-brand) {
+  animation: title-in 0.6s ease-out 1.05s backwards;
+}
+
+.intro .title-credit {
+  animation: credit-up 0.6s ease-out 1.05s backwards;
+}
+
+@keyframes logo-clip {
+  from, to { clip-path: inset(-1em -1em -0.25em -1em); }
+}
+
+@keyframes letter-up {
+  from { transform: translateY(1.35em); }
+}
+
+@keyframes credit-up {
+  from { opacity: 0; transform: translateY(8px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .intro .logo,
+  .intro .logo span,
+  .intro > :not(.title-brand),
+  .intro .title-credit {
+    animation: none;
   }
 }
 
@@ -891,6 +973,312 @@ textarea:focus {
 
 .title-screen .confirm {
   color: var(--ink);
+}
+
+.mode-pick {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+}
+
+.mode-pick[hidden],
+.title-actions[hidden] {
+  display: none;
+}
+
+.mode-title,
+.mode-note {
+  margin: 0;
+  font-weight: 800;
+  text-shadow: 0 2px 6px rgba(10, 18, 50, 0.5);
+}
+
+.mode-note {
+  font-size: 14px;
+  opacity: 0.85;
+}
+
+.mode-options {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+
+.mode-option {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  width: 220px;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: 14px;
+  background: #fff;
+  color: var(--ink);
+  font: 800 14px var(--body);
+  cursor: pointer;
+}
+
+.mode-option b {
+  font: 700 22px var(--display);
+}
+
+.mode-option:hover,
+.mode-option:focus-visible {
+  outline: 3px solid var(--coral);
+}
+
+/* Players */
+
+.avatar {
+  display: block;
+  width: 48px;
+  height: 32px;
+  flex: none;
+}
+
+.title-player,
+.menu-player {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font: 600 20px var(--display);
+}
+
+.title-player {
+  text-shadow: 0 2px 6px rgba(10, 18, 50, 0.5);
+}
+
+.avatar-circle {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border: 3px solid var(--sea);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 4px 0 rgba(10, 18, 50, 0.35);
+  color: var(--ink);
+}
+
+.menu-player {
+  margin-top: 14px;
+}
+
+.menu-player .btn {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.players-screen {
+  width: min(520px, 100%);
+}
+
+.players-title {
+  margin: 0;
+  font: 700 36px var(--display);
+  text-shadow: 0 3px 0 var(--coral);
+}
+
+.player-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  width: 100%;
+}
+
+.player-slot {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  justify-items: center;
+}
+
+.player-card {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 140px;
+  padding: 12px 8px;
+  border: 0;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 5px 0 rgba(10, 18, 50, 0.35);
+  color: var(--ink);
+  font: 700 12px var(--body);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.player-card .avatar {
+  width: 72px;
+  height: 48px;
+  max-width: 100%;
+}
+
+.player-card b {
+  font: 600 18px var(--display);
+}
+
+.player-card small {
+  color: var(--ink-soft);
+}
+
+.player-card.empty {
+  background: rgba(255, 255, 255, 0.82);
+}
+
+.player-plus {
+  font: 600 40px/1 var(--display);
+}
+
+.player-card:hover,
+.player-card:focus-visible {
+  outline: 3px solid var(--coral);
+}
+
+.player-form {
+  display: grid;
+  gap: 12px;
+  width: min(420px, 100%);
+  text-align: left;
+}
+
+.player-form label[for='player-name'],
+.avatar-pick legend {
+  padding: 0;
+  font: 600 16px var(--display);
+}
+
+#player-name {
+  width: 100%;
+  padding: 10px 12px;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  background: #f5f8fc;
+  color: var(--ink);
+  font: 800 20px var(--body);
+}
+
+#player-name:focus {
+  outline: none;
+  border-color: var(--sea);
+}
+
+.avatar-pick {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.avatar-row {
+  display: grid;
+  grid-template-columns: auto repeat(3, minmax(0, 1fr)) auto;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.avatar-arrow {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: var(--line);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.avatar-arrow svg {
+  width: 20px;
+  height: 20px;
+}
+
+.avatar-arrow:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.avatar-arrow:focus-visible {
+  outline: 3px solid var(--sun);
+}
+
+.avatar-pick legend {
+  margin-bottom: 8px;
+}
+
+.avatar-pick label {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 10px 4px;
+  border: 3px solid var(--line);
+  border-radius: 14px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.avatar-pick label[hidden] {
+  display: none;
+}
+
+.avatar-pick .avatar {
+  max-width: 100%;
+}
+
+@media (max-width: 360px) {
+  .avatar-row {
+    gap: 4px;
+  }
+
+  .avatar-arrow {
+    width: 24px;
+  }
+
+  .avatar-pick label {
+    min-width: 0;
+    padding-inline: 0;
+    font-size: 11px;
+  }
+}
+
+.avatar-pick input {
+  position: absolute;
+  opacity: 0;
+}
+
+.avatar-pick label:has(input:checked) {
+  border-color: var(--sea);
+  background: #e6f6fa;
+}
+
+.avatar-pick label:has(input:focus-visible) {
+  outline: 3px solid var(--sun);
+}
+
+.hold-delete {
+  justify-self: center;
+  padding: 8px 14px;
+  border: 2px solid var(--coral);
+  border-radius: 12px;
+  background: linear-gradient(#ffd3dd, #ffd3dd) left / 0 100% no-repeat;
+  color: var(--coral-dark);
+  font: 800 14px var(--body);
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: none;
+}
+
+.hold-delete.holding {
+  background-size: 100% 100%;
+  transition: background-size var(--hold) linear;
 }
 
 .title-hint {
@@ -930,10 +1318,19 @@ textarea:focus {
   opacity: 1;
 }
 
+.title-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 20px;
+}
+
 .title-credit {
+  position: absolute;
+  right: 0.04em;
+  bottom: 70%;
   display: block;
-  width: 110px;
-  margin-top: 16px;
+  width: clamp(72px, 0.9em, 110px);
   opacity: 0.6;
 }
 

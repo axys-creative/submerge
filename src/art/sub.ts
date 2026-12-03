@@ -7,6 +7,7 @@ import { drawChallenger, challengerPoint, challengerLamp, challengerViewport, ch
 import { clipOutUlyssesFront, drawUlysses, ULYSSES_SCALE, ULYSSES_WEIGHTS, ULYSSES_DOME, ULYSSES_HOOK, ULYSSES_LAMP, ULYSSES_REAR_LAMP } from './ulysses';
 import { bumperShape } from './hullOutline';
 import logoUrl from '../assets/svgs/logo-oceangate.svg';
+import grateLogoUrl from '../assets/svgs/logo-oceangrate.svg';
 
 interface Plating {
   body: string;
@@ -25,8 +26,21 @@ const PLATING: Plating[] = [
 
 const GLASS = '#A8E1F2';
 
-export const logo = new Image();
-logo.src = logoUrl;
+const loadLogo = (url: string) => {
+  const img = new Image();
+  img.src = url;
+  return img;
+};
+const LOGOS = { gate: loadLogo(logoUrl), grate: loadLogo(grateLogoUrl) };
+export const logoPreview = { grate: false };
+
+export function drawLogo(ctx: CanvasRenderingContext2D, width: number) {
+  const img = logoPreview.grate ? LOGOS.grate : LOGOS.gate;
+  if (!img.complete || !img.naturalWidth) return false;
+  const height = (width * img.naturalHeight) / img.naturalWidth;
+  ctx.drawImage(img, -width / 2, -height / 2, width, height);
+  return true;
+}
 
 /** How much wider the middle cabin is drawn, per cargo hold level. */
 const CABIN_WIDEN = [1, 1.2];
@@ -51,7 +65,7 @@ export const COCKPIT = { x: 42, y: 0 };
 export const GATE_THRUSTER_BUBBLES = { x: 4, y: -22 };
 /** The OceanGate nose's glass sphere: only the part past the flat face at x = 59 shows. */
 const GATE_ORB = { x: 55.4, y: 0, r: 7 };
-/** The capsule skin's small round viewport in its dome. */
+/** The capsule skin's small D-shaped viewport in its dome. */
 const CAPSULE_VIEWPORT = { x: 46, y: 0 };
 /** The capsule skin's round viewport in the side of its tube. */
 export const CAPSULE_SIDE_VIEWPORT = { x: -11, y: 0 };
@@ -393,7 +407,7 @@ export function drawSub(ctx: CanvasRenderingContext2D, up: Loadout, t: number, p
   part('sonar', () => (capsule ? rear(() => drawSonar(ctx, up.sonar, CAPSULE_SONAR_MOUNT, () => CAPSULE_SONAR_MOUNT.y)) : drawSonar(ctx, up.sonar)));
   if (gear?.scrubbers) part('scrubber', () => rear(() => (capsule ? (ctx.translate(10, 0), drawScrubber(ctx, facing)) : drawScrubber(ctx, facing))));
   if (gear?.electrolysis) part('electro', () => drawElectrolysis(ctx, t, facing));
-  if (gear?.radio && !capsule) part('radio', () => drawRadioMast(ctx));
+  if (gear?.radio) part('radio', () => (capsule && ctx.translate(-2, -4), drawRadioMast(ctx)));
   if (gear?.candles || gear?.rack) part('candles', () => drawCandles(ctx, gear.candles));
   ctx.restore();
 }
@@ -434,8 +448,11 @@ function drawCapsuleHull(ctx: CanvasRenderingContext2D, p: Plating, stretch: num
 function drawCapsuleFittings(ctx: CanvasRenderingContext2D, p: Plating) {
   ctx.beginPath();
   ctx.moveTo(-30, -21);
-  ctx.bezierCurveTo(-30, -31, -22, -37, -7, -37);
-  ctx.bezierCurveTo(8, -37, 17, -31, 19, -21);
+  ctx.lineTo(-29, -28);
+  ctx.quadraticCurveTo(-27, -37, -18, -37);
+  ctx.lineTo(7, -37);
+  ctx.quadraticCurveTo(16, -37, 18, -28);
+  ctx.lineTo(19, -21);
   ctx.closePath();
   ctx.fillStyle = p.body;
   ctx.fill();
@@ -498,13 +515,11 @@ function drawGateBody(ctx: CanvasRenderingContext2D, stretch: number, facing: nu
   ctx.fillStyle = 'rgba(255,255,255,0.7)';
   ctx.fillRect(tail - 4, -19, 110 + stretch, 4);
   ctx.restore();
-  if (logo.complete && logo.naturalWidth) {
-    ctx.save();
-    ctx.translate(-32 - stretch / 2, -6);
-    ctx.scale(facing, 1);
-    ctx.drawImage(logo, -23, -7.7, 46, 15.4);
-    ctx.restore();
-  }
+  ctx.save();
+  ctx.translate(-32 - stretch / 2, -6);
+  ctx.scale(facing, 1);
+  drawLogo(ctx, 46);
+  ctx.restore();
 }
 
 /** The OceanGate skin's thrusters: two black pinched squares, one on the hull's top and one at the front, each on a short stub. They look the same at every propeller level. */
@@ -609,7 +624,24 @@ function drawCapsuleDome(ctx: CanvasRenderingContext2D, p: Plating) {
   ctx.lineWidth = 1.5;
   dome();
   ctx.stroke();
-  porthole(ctx, CAPSULE_VIEWPORT.x, CAPSULE_VIEWPORT.y, 8, '#DCE0E5');
+  ctx.fillStyle = '#DCE0E5';
+  capsuleViewport(ctx, 8);
+  ctx.fill();
+  ctx.fillStyle = GLASS;
+  capsuleViewport(ctx, 5);
+  ctx.fill();
+  rimShine(ctx, CAPSULE_VIEWPORT.x - 1, CAPSULE_VIEWPORT.y, 2, Math.PI * 0.4, 2, 0.8);
+}
+
+/** A D with its flat side to the stern; `r` is half its height. */
+function capsuleViewport(ctx: CanvasRenderingContext2D, r: number) {
+  const { x, y } = CAPSULE_VIEWPORT;
+  const back = x + 3 - r;
+  ctx.beginPath();
+  ctx.moveTo(back, y - r);
+  ctx.arc(x - 1, y, r, -Math.PI / 2, Math.PI / 2);
+  ctx.lineTo(back, y + r);
+  ctx.closePath();
 }
 
 /** Fixed speckles over the OceanGate dome as [x, y, size, light]. */
@@ -1020,9 +1052,12 @@ export function glassGlow(ctx: CanvasRenderingContext2D, amount: number, skin: S
     return;
   }
   if (skin !== 'standard') {
-    const at = skin === 'sm13' ? LOST_PORTHOLE : CAPSULE_VIEWPORT;
-    ctx.beginPath();
-    ctx.arc(at.x, at.y, 5, 0, Math.PI * 2);
+    if (skin === 'capsule') capsuleViewport(ctx, 5);
+    else {
+      const at = skin === 'sm13' ? LOST_PORTHOLE : CAPSULE_VIEWPORT;
+      ctx.beginPath();
+      ctx.arc(at.x, at.y, 5, 0, Math.PI * 2);
+    }
     ctx.fill();
     if (skin === 'capsule') {
       ctx.beginPath();

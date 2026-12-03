@@ -1,4 +1,4 @@
-import { CREATURES, CREATURE_EXTENT, JELLY_SCALE, TURTLE_SCALES, type CreatureKind } from './creatures';
+import { CREATURES, CREATURE_EXTENT, JELLY_SCALE, TURTLE_SCALES, type CreatureKind, SHADE_COUNT, tintFor } from './creatures';
 import { ITEMS, ITEM_KINDS, type ItemKind } from './items';
 import type { BoneKind } from '../art/bones';
 import { DEPTH_ZONES, zoneIndexAt } from './depthZones';
@@ -24,11 +24,15 @@ export interface CatalogCreature {
   tagY: number;
   tint: number;
   label: string;
+  /** A walking animal that moves about on the floor between these x positions. */
+  walk?: [number, number];
 }
 
 /** Meters of depth the animals of each kind are found at in the zones (the giant squid has no zone yet, so it shares the colossal squid's range). */
 const KIND_DEPTH: Record<CreatureKind, [number, number]> = {
   fish: [5, 400],
+  bluetang: [5, 150],
+  clownfish: [5, 110],
   jelly: [25, 1300],
   moonjelly: [40, 1300],
   turtle: [5, 150],
@@ -44,14 +48,21 @@ const KIND_DEPTH: Record<CreatureKind, [number, number]> = {
   whale: [400, 1100],
   orca: [60, 450],
   orcacalf: [60, 450],
-  mobydick: [400, 1100],
+  whitewhale: [400, 1100],
   bluewhale: [25, 300],
+  narwhal: [20, 200],
+  crab: [5, 3999],
+  spidercrab: [50, 600],
   whaleshark: [30, 300],
   leviathan: [250, 400],
 };
 /** The narrowest a column is laid out, so the sub fits beside the animals. */
 const MIN_COLUMN_EXTENT = 100;
 const SHALLOW_M = 23;
+/** The raised floor under the walking animals, whose columns come first. */
+const WALK_M = 112;
+const WALKER_KINDS: CreatureKind[] = ['crab', 'spidercrab'];
+const WALK_REACH = 130;
 const DEEP_M = 200;
 const TERRAIN_START = 1200;
 const TERRAIN_GAP = 200;
@@ -70,22 +81,23 @@ const WRECKS = [
 ] as const;
 /** One column per species group, left to right; the kinds in a column stack top to bottom. */
 const CREATURE_COLUMNS: CreatureKind[][] = [
-  ['fish'], ['jelly'], ['moonjelly'], ['turtle'], ['hammerhead'], ['shark'], ['angler'], ['stingray'], ['manta'],
+  ['crab'], ['spidercrab'], ['fish'], ['bluetang'], ['clownfish'], ['jelly'], ['moonjelly'], ['turtle'], ['hammerhead'], ['shark'], ['angler'], ['stingray'], ['manta'],
   ['squid'], ['giant'], ['colossal'], ['bigfin'],
-  ['orca', 'orcacalf'], ['whaleshark'], ['whale', 'mobydick'], ['bluewhale'], ['leviathan'],
+  ['orca', 'orcacalf'], ['narwhal'], ['whaleshark'], ['whale', 'whitewhale'], ['bluewhale'], ['leviathan'],
 ];
 /** Half the sideways width a kind actually covers, where that differs from how far it is drawn (upright squid and jellyfish are narrow, a fish school is wide), so every column gets the same gap. */
-const COLUMN_EXTENT: Partial<Record<CreatureKind, number>> = { fish: 110, jelly: 45 * JELLY_SCALE, moonjelly: 35, turtle: 55 * TURTLE_SCALES[TURTLE_SCALES.length - 1], stingray: 55, manta: 98, angler: 55, squid: 26, colossal: 60, giant: 50, bigfin: 35 };
+const COLUMN_EXTENT: Partial<Record<CreatureKind, number>> = { fish: 110, spidercrab: 230, bluetang: 160, clownfish: 160, jelly: 45 * JELLY_SCALE, moonjelly: 35, turtle: 55 * TURTLE_SCALES[TURTLE_SCALES.length - 1], stingray: 55, manta: 98, angler: 55, squid: 26, colossal: 60, giant: 50, bigfin: 35 };
 /** Kinds shown once instead of in three tints. */
-const SINGLE_VARIANT: CreatureKind[] = ['colossal', 'giant', 'orcacalf'];
-/** How far above the highest name tag the column headings sit. */
-const HEADER_ABOVE = -14;
+const SINGLE_VARIANT: CreatureKind[] = ['colossal', 'giant', 'orcacalf', 'narwhal'];
+/** Where column headings sit, and how far above its own tallest animal a heading is pushed up to when that animal reaches higher. */
+const HEADER_Y = 365;
+const HEADER_CLEAR = 95;
 /** Space between the edges of neighboring columns. */
 const COLUMN_GAP = 180;
 /** How far above a tall kind its name tag floats. */
-const TAG_ABOVE: Partial<Record<CreatureKind, number>> = { colossal: 138, giant: 110, bigfin: 55, mobydick: 160, orca: 135, whaleshark: 175 };
+const TAG_ABOVE: Partial<Record<CreatureKind, number>> = { colossal: 138, giant: 110, bigfin: 55, whale: 120, whitewhale: 160, orca: 135, whaleshark: 175 };
 /** Extra space above a kind stacked under another in its column. */
-const ROW_EXTRA: Partial<Record<CreatureKind, number>> = { mobydick: 60 };
+const ROW_EXTRA: Partial<Record<CreatureKind, number>> = { whitewhale: 180 };
 
 function build() {
   const terrain: CatalogTerrain[] = [];
@@ -122,8 +134,9 @@ function build() {
 
   const rampFrom = x;
   const creatures: CatalogCreature[] = [];
-  const columns: { x: number; label: string; zones: string; kinds: CreatureKind[] }[] = [];
+  const columns: { x: number; y: number; label: string; zones: string; kinds: CreatureKind[] }[] = [];
   let cursor = rampFrom + RAMP + 500;
+  let walkEnd = cursor;
   for (const column of CREATURE_COLUMNS) {
     const extent = Math.max(MIN_COLUMN_EXTENT, ...column.map((k) => COLUMN_EXTENT[k] ?? CREATURE_EXTENT[k]));
     const label = column.map((k) => CREATURES[k].name).join(' & ');
@@ -131,24 +144,40 @@ function build() {
     const deep = Math.max(...column.map((k) => KIND_DEPTH[k][1]));
     const first = DEPTH_ZONES[zoneIndexAt(shallow)].name.replace(' Zone', '');
     const last = DEPTH_ZONES[zoneIndexAt(deep)].name.replace(' Zone', '');
-    columns.push({ x: cursor + extent, label, zones: `${first === last ? first : `${first} – ${last}`} Zone`, kinds: column });
+    const heading = { x: cursor + extent, y: HEADER_Y, label, zones: `${first === last ? first : `${first} – ${last}`} Zone`, kinds: column };
+    columns.push(heading);
     let y = COLUMN_TOP;
     for (const kind of column) {
+      const shades = SHADE_COUNT[kind as keyof typeof SHADE_COUNT];
+      if (shades) {
+        // one school per color shade, in the middle size
+        for (let shade = 0; shade < shades; shade++) {
+          creatures.push({ kind, x: cursor + extent, y, tagY: y - 100, tint: tintFor(1, shade, shades), label: '' });
+          y += ROW_GAP;
+        }
+      }
       if (y > COLUMN_TOP) y += ROW_EXTRA[kind] ?? 0;
-      const tints = (CREATURE_EXTENT[kind] <= 200 || kind === 'shark') && !SINGLE_VARIANT.includes(kind) ? [0.15, 0.5, 0.85] : [0.5];
+      const tints = shades ? [] : (CREATURE_EXTENT[kind] <= 200 || kind === 'shark') && !SINGLE_VARIANT.includes(kind) ? [0.15, 0.5, 0.85] : [0.5];
       tints.forEach((tint, row) => {
-        creatures.push({
-          kind,
-          x: cursor + extent,
-          y,
-          tagY: y - (TAG_ABOVE[kind] ?? Math.max(CREATURES[kind].radius, 50) + 50),
-          tint,
-          label: tints.length > 1 || column.length === 1 ? '' : CREATURES[kind].name,
-        });
+        const tagY = y - (TAG_ABOVE[kind] ?? Math.max(CREATURES[kind].radius, 50) + 50);
+        const label = tints.length > 1 || column.length === 1 ? '' : CREATURES[kind].name;
+        // a name tag, or else the animal's own top
+        const top = label ? tagY - 15 : y - (TAG_ABOVE[kind] ?? Math.max(CREATURES[kind].radius, 50));
+        heading.y = Math.min(heading.y, top - HEADER_CLEAR);
+        creatures.push({ kind, x: cursor + extent, y, tagY, tint, label });
         y += ROW_GAP;
       });
+      if (WALKER_KINDS.includes(kind)) {
+        const x = cursor + extent;
+        creatures.push({ kind, x, y: WALK_M * 10, tagY: WALK_M * 10, tint: 0.85, label: '', walk: [x - WALK_REACH, x + WALK_REACH] });
+      }
     }
     cursor += extent * 2 + COLUMN_GAP;
+    // leave room for the floor to drop to full depth after the last walking column
+    if (WALKER_KINDS.includes(column[0])) {
+      walkEnd = cursor;
+      if (!WALKER_KINDS.includes(CREATURE_COLUMNS[CREATURE_COLUMNS.indexOf(column) + 1][0])) cursor += RAMP;
+    }
   }
   const rampBack = cursor + 300;
   let sx = rampBack + RAMP + 500;
@@ -166,10 +195,10 @@ function build() {
   const floor = Array.from({ length: width / 100 + 1 }, (_, i) => {
     const down = smooth(Math.min(1, Math.max(0, (i * 100 - rampFrom) / RAMP)));
     const up = smooth(Math.min(1, Math.max(0, (i * 100 - rampBack) / RAMP)));
-    return SHALLOW_M + (DEEP_M - SHALLOW_M) * down * (1 - up);
+    const drop = smooth(Math.min(1, Math.max(0, (i * 100 - walkEnd) / RAMP)));
+    return SHALLOW_M + ((WALK_M - SHALLOW_M) * down + (DEEP_M - WALK_M) * drop) * (1 - up);
   });
-  const headerY = Math.min(...creatures.map((c) => c.tagY)) - HEADER_ABOVE;
-  return { width, floor, wrecks, terrain, creatures, columns, headerY };
+  return { width, floor, wrecks, terrain, creatures, columns };
 }
 
 /** The test zone's layout: terrain, wrecks and items on a shallow floor beside the ship, then every animal hanging in open water. */

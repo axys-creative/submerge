@@ -1,9 +1,11 @@
 import type { Creature } from '../game/world';
+import { drawCrab } from './crab';
+import { drawSpiderCrab } from './spiderCrab';
 import { MONSTER_SCALE as MS, MONSTER_TRAIL } from '../config';
 import { leviathanSpine } from '../data/leviathan';
 import { mulberry32 } from '../util';
 import { WHALE_REAR_TOP, WHALE_REAR_BOTTOM, WHALE_TAIL } from './whaleShapes';
-import { FISH_FULL_SPEED, BIGFIN_SCALE, SQUID_SCALE, BLUE_WHALE_SCALE, MOBY_DICK_SCALE, COLOSSAL_SCALE, GIANT_SCALE, GIANT_TENTACLE, SHARK_LENGTH, SHARK_SCALE, greatWhiteScale, anglerScale, mantaScale, ORCA_SCALE, ORCA_CALF_SCALE, ORCA_TILT, STINGRAY_SCALE, HAMMERHEAD_SCALE, turtleScale, JELLY_SCALE, moonJellyScale, WHALE_SHARK_SCALE, WHALE_SCALE, whalePitch } from '../data/creatures';
+import { FISH_FULL_SPEED, BIGFIN_SCALE, SQUID_SCALE, BLUE_WHALE_SCALE, WHITE_WHALE_SCALE, COLOSSAL_SCALE, GIANT_SCALE, GIANT_TENTACLE, SHARK_LENGTH, SHARK_SCALE, greatWhiteScale, anglerScale, mantaScale, ORCA_SCALE, ORCA_CALF_SCALE, ORCA_TILT, STINGRAY_SCALE, HAMMERHEAD_SCALE, turtleScale, reefFishScale, shadeOf, SHADE_COUNT, NARWHAL_SCALE, JELLY_SCALE, moonJellyScale, WHALE_SHARK_SCALE, WHALE_SCALE, whalePitch } from '../data/creatures';
 
 const FISH = ['#FFB547', '#FF7A6B', '#7BDFF2', '#B9F18C'];
 
@@ -54,6 +56,7 @@ function swimTail(
   color: string,
   path: (p: [number, number][]) => void,
   after?: () => void,
+  shaded = true,
 ) {
   const depth = tailDepth(time, swing);
   const pts = tailPoints(base, time, swing);
@@ -63,9 +66,11 @@ function swimTail(
   ctx.fillStyle = color;
   path(pts);
   ctx.fill();
-  ctx.fillStyle = depth > 0 ? `rgba(255,255,255,${0.08 * depth})` : `rgba(0,0,0,${-0.1 * depth})`;
-  path(pts);
-  ctx.fill();
+  if (shaded) {
+    ctx.fillStyle = depth > 0 ? `rgba(255,255,255,${0.08 * depth})` : `rgba(0,0,0,${-0.1 * depth})`;
+    path(pts);
+    ctx.fill();
+  }
   after?.();
   ctx.restore();
 }
@@ -100,6 +105,14 @@ export function drawCreature(ctx: CanvasRenderingContext2D, c: Creature, part: L
     case 'fish':
       ctx.scale(c.facing, 1);
       fish(ctx, c);
+      break;
+    case 'bluetang':
+      ctx.scale(c.facing, 1);
+      blueTang(ctx, c);
+      break;
+    case 'clownfish':
+      ctx.scale(c.facing, 1);
+      clownfish(ctx, c);
       break;
     case 'jelly':
       ctx.scale(JELLY_SCALE, JELLY_SCALE);
@@ -153,6 +166,19 @@ export function drawCreature(ctx: CanvasRenderingContext2D, c: Creature, part: L
       if (part !== 'front') leviathan(ctx, c, 'back');
       if (part !== 'back') leviathan(ctx, c, 'front');
       break;
+    case 'crab':
+      ctx.rotate(c.tilt ?? 0);
+      drawCrab(ctx, c);
+      break;
+    case 'spidercrab':
+      ctx.rotate(c.tilt ?? 0);
+      drawSpiderCrab(ctx, c);
+      break;
+    case 'narwhal':
+      ctx.scale(c.facing, 1);
+      ctx.rotate(Math.max(-0.2, Math.min(0.2, Math.atan2(c.vy, Math.max(Math.abs(c.vx), 30)))));
+      narwhal(ctx, c);
+      break;
     case 'bluewhale':
       ctx.scale(c.facing * BLUE_WHALE_SCALE, BLUE_WHALE_SCALE);
       ctx.rotate(Math.max(-0.12, Math.min(0.12, Math.atan2(c.vy, Math.max(Math.abs(c.vx), 30)))));
@@ -190,13 +216,13 @@ export function drawCreature(ctx: CanvasRenderingContext2D, c: Creature, part: L
       break;
     }
     case 'whale':
-    case 'mobydick':
+    case 'whitewhale':
       {
-        const size = c.kind === 'mobydick' ? MOBY_DICK_SCALE : WHALE_SCALE;
+        const size = c.kind === 'whitewhale' ? WHITE_WHALE_SCALE : WHALE_SCALE;
         ctx.scale(c.facing * size, size);
       }
       ctx.rotate(whalePitch(c));
-      whale(ctx, c, c.kind === 'mobydick');
+      whale(ctx, c, c.kind === 'whitewhale');
       break;
   }
   ctx.restore();
@@ -1203,6 +1229,539 @@ function fish(ctx: CanvasRenderingContext2D, c: Creature) {
   ctx.fillStyle = '#1B2238';
   ctx.beginPath();
   ctx.arc(9, -1.5, 1.4, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+/** Blue tang shapes are in the reference image's own pixels: the fish spans about x 184..796 around (490, 490), facing +x. */
+const TANG_DARK = '#4A4645';
+/** Body blues as [body, belly fin]: the reference's, then a lighter and a deeper one. */
+const TANG_BLUES = [['#009DD1', '#0074A8'], ['#27BDEB', '#0C94C6'], ['#0C74C4', '#075292']];
+const TANG_YELLOW = '#FDCE00';
+const TANG_BLACK = '#1B1819';
+const TANG_HINGE: [number, number] = [316, 495];
+const TANG_TAIL: [number, number][] = [[18, -26], [0, -26], [-76, -57], [-130, -69], [-135, -2], [-128, 63], [-66, 48], [0, 25], [18, 25]];
+const TANG_TAIL_STRIPE: [number, number][] = [[-131, -36], [-76, -19], [-9, 4], [-71, 16], [-131, 32], [-134, -2]];
+/** Dark freckles on the back as [x, y, rx, ry, tilt]. */
+const TANG_SPOTS: [number, number, number, number, number][] = [[599, 390, 11.5, 5.5, 0.05], [638, 394, 19.5, 8.5, 0.3], [676, 405, 11, 5.7, 0.35], [627, 412, 11, 5.8, 0.4], [662, 417, 8.7, 3.6, 0.3]];
+
+function blueTang(ctx: CanvasRenderingContext2D, c: Creature) {
+  const k = 0.054 * reefFishScale(c.tint);
+  ctx.scale(k, k);
+  ctx.translate(-490, -490);
+
+  const [blue, finBlue] = TANG_BLUES[shadeOf(c.tint, SHADE_COUNT.bluetang)];
+  const swing = tailSwing(c, 11, FISH_FULL_SPEED);
+  const length = 135;
+  swimTail(ctx, TANG_HINGE, c.phase, swing, TANG_TAIL, TANG_DARK, (p) => {
+    ctx.beginPath();
+    ctx.moveTo(...p[0]);
+    ctx.lineTo(...p[1]);
+    ctx.quadraticCurveTo(...p[2], ...p[3]);
+    ctx.quadraticCurveTo(...p[4], ...p[5]);
+    ctx.quadraticCurveTo(...p[6], ...p[7]);
+    ctx.lineTo(...p[8]);
+    ctx.closePath();
+  }, () => {
+    const p = tailPoints(TANG_TAIL_STRIPE, c.phase, swing, length);
+    ctx.fillStyle = TANG_YELLOW;
+    ctx.beginPath();
+    ctx.moveTo(...p[0]);
+    ctx.quadraticCurveTo(...p[1], ...p[2]);
+    ctx.quadraticCurveTo(...p[3], ...p[4]);
+    ctx.quadraticCurveTo(...p[5], ...p[0]);
+    ctx.fill();
+  }, false);
+
+  ctx.fillStyle = TANG_DARK;
+  ctx.beginPath();
+  ctx.moveTo(316, 470);
+  ctx.bezierCurveTo(300, 452, 290, 440, 290, 431);
+  ctx.quadraticCurveTo(290, 423, 299, 418);
+  ctx.bezierCurveTo(370, 378, 470, 335, 560, 335);
+  ctx.bezierCurveTo(600, 335, 632, 340, 656, 354);
+  ctx.bezierCurveTo(705, 385, 735, 420, 745, 455);
+  ctx.lineTo(620, 500);
+  ctx.lineTo(560, 550);
+  ctx.lineTo(440, 553);
+  ctx.lineTo(316, 522);
+  ctx.closePath();
+  ctx.fill();
+
+  // belly fin
+  ctx.beginPath();
+  ctx.moveTo(317, 521);
+  ctx.bezierCurveTo(306, 534, 297, 545, 297, 551);
+  ctx.quadraticCurveTo(297, 556, 302, 561);
+  ctx.bezierCurveTo(350, 606, 410, 638, 460, 638);
+  ctx.quadraticCurveTo(485, 638, 506, 632);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = finBlue;
+  ctx.beginPath();
+  ctx.moveTo(316, 521);
+  ctx.lineTo(309, 548);
+  ctx.bezierCurveTo(355, 590, 430, 625, 506, 634);
+  ctx.bezierCurveTo(430, 610, 365, 570, 316, 521);
+  ctx.fill();
+
+  // face, belly and the stripe along the back, as one shape
+  ctx.fillStyle = blue;
+  ctx.beginPath();
+  ctx.moveTo(316, 522);
+  ctx.bezierCurveTo(380, 537, 425, 543, 475, 543);
+  ctx.bezierCurveTo(540, 542, 578, 527, 598, 503);
+  ctx.bezierCurveTo(611, 484, 606, 456, 624, 444);
+  ctx.bezierCurveTo(645, 436, 672, 454, 700, 468);
+  ctx.lineTo(737, 450);
+  ctx.bezierCurveTo(710, 405, 660, 367, 570, 367);
+  ctx.bezierCurveTo(490, 366, 405, 400, 328, 459);
+  ctx.quadraticCurveTo(318, 448, 314, 438);
+  ctx.bezierCurveTo(385, 385, 480, 344, 560, 344);
+  ctx.bezierCurveTo(600, 343, 632, 345, 656, 354);
+  ctx.bezierCurveTo(740, 395, 782, 480, 789, 541);
+  ctx.bezierCurveTo(790, 548, 796, 552, 796, 559);
+  ctx.bezierCurveTo(796, 566, 788, 574, 780, 581);
+  ctx.bezierCurveTo(730, 624, 665, 644, 595, 644);
+  ctx.bezierCurveTo(560, 644, 530, 639, 506, 634);
+  ctx.bezierCurveTo(430, 610, 365, 570, 316, 521);
+  ctx.closePath();
+  ctx.fill();
+
+  // oval inside the dark marking
+  ctx.beginPath();
+  ctx.moveTo(454, 491);
+  ctx.bezierCurveTo(458, 466, 495, 440, 527, 440);
+  ctx.bezierCurveTo(557, 440, 585, 462, 585, 477);
+  ctx.bezierCurveTo(585, 497, 545, 510, 500, 510);
+  ctx.bezierCurveTo(470, 510, 453, 505, 454, 491);
+  ctx.fill();
+
+  ctx.fillStyle = TANG_BLACK;
+  for (const [x, y, rx, ry, tilt] of TANG_SPOTS) {
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, tilt, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // side fin, fluttering from its front edge
+  ctx.save();
+  ctx.translate(668, 531);
+  ctx.scale(REDUCED_MOTION ? 1 : 0.9 + 0.1 * Math.sin(c.phase * 7), 1);
+  ctx.translate(-668, -531);
+  ctx.fillStyle = TANG_YELLOW;
+  ctx.beginPath();
+  ctx.moveTo(588, 527);
+  ctx.lineTo(664, 517);
+  ctx.lineTo(672, 544);
+  ctx.quadraticCurveTo(640, 561, 608, 584);
+  ctx.quadraticCurveTo(605, 553, 588, 527);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(717.5, 471, 27.5, 0, Math.PI * 2);
+  ctx.fillStyle = '#F4F4EF';
+  ctx.fill();
+  ctx.clip();
+  ctx.fillStyle = TANG_BLACK;
+  ctx.beginPath();
+  ctx.arc(742, 471, 27, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.fillStyle = '#EE3A18';
+  ctx.beginPath();
+  ctx.arc(731, 534, 13.7, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = TANG_BLACK;
+  ctx.lineWidth = 7;
+  ctx.beginPath();
+  ctx.moveTo(766, 554);
+  ctx.quadraticCurveTo(777, 564, 792, 563.5);
+  ctx.stroke();
+}
+
+/** Clownfish shapes are in the reference image's own pixels: the fish spans about x 105..1508 around (806, 520), facing -x. */
+const CLOWN_LINE = '#050505';
+const CLOWN_WHITE = '#FDFDFE';
+const CLOWN_WHITE_SHADE = '#C5D6EC';
+const CLOWN_SHINE = 'rgba(255,196,92,0.6)';
+const CLOWN_SHADE = 'rgba(232,56,0,0.55)';
+/** Body oranges as [top, bottom, tail]: the reference's, then a lighter and a darker one. */
+const CLOWN_ORANGES = [['#FF8C08', '#FF5C00', '#FF6E00'], ['#FFAA2B', '#FF7C14', '#FF8E1C'], ['#E86804', '#C63C00', '#D54E00']];
+const CLOWN_HINGE: [number, number] = [1215, 515];
+/** A closed outline as its start point followed by cubic curves of six numbers each. */
+const curves = (d: number[]) => {
+  const p = new Path2D();
+  p.moveTo(d[0], d[1]);
+  for (let i = 2; i < d.length; i += 6) p.bezierCurveTo(d[i], d[i + 1], d[i + 2], d[i + 3], d[i + 4], d[i + 5]);
+  p.closePath();
+  return p;
+};
+/** A straight run written as a cubic, for use inside `curves`. */
+const to = (x0: number, y0: number, x: number, y: number) => [x0 + (x - x0) / 3, y0 + (y - y0) / 3, x - (x - x0) / 3, y - (y - y0) / 3, x, y];
+
+/** The tail as outline, orange and shine, each point mirrored about the hinge so it runs along -x for the tail flip. */
+const CLOWN_TAIL = [
+  [1235, 405, 1275, 360, 1325, 325, 1380, 325, 1460, 325, 1508, 420, 1508, 515, 1508, 610, 1440, 704, 1355, 704, 1300, 704, 1265, 678, 1230, 640, 1190, 600, 1190, 450, 1235, 405],
+  [1214, 515, 1214, 430, 1275, 371, 1357, 371, 1420, 371, 1450, 440, 1450, 520, 1450, 600, 1405, 669, 1335, 669, 1260, 669, 1214, 590, 1214, 515],
+  [1224, 458, 1243, 410, 1295, 371, 1357, 371, 1385, 371, 1405, 383, 1420, 402, 1395, 388, 1370, 385, 1345, 387, 1300, 392, 1255, 425, 1224, 458],
+].map((d) => d.map((v, i) => (i % 2 ? v - CLOWN_HINGE[1] : CLOWN_HINGE[0] - v)));
+
+let clownShapes: ReturnType<typeof buildClown> | null = null;
+function buildClown() {
+  return {
+    dorsalLine: curves([500, 266, 515, 185, 570, 126, 640, 126, 690, 126, 730, 155, 752, 178, 772, 200, 782, 225, 782, 250, 782, 295, 755, 335, 735, 360, ...to(735, 360, 500, 310)]),
+    dorsal: curves([508, 268, 522, 200, 562, 159, 625, 159, 690, 159, 762, 205, 762, 255, 762, 285, 750, 305, 738, 322, ...to(738, 322, 508, 295)]),
+    ventralLine: curves([486, 752, 500, 835, 560, 924, 645, 924, 710, 924, 753, 878, 753, 835, 753, 805, 740, 785, 718, 762]),
+    ventral: curves([496, 755, 508, 830, 550, 885, 628, 885, 680, 885, 721, 845, 721, 805, 721, 790, 717, 778, 709, 764]),
+    bodyLine: curves([112, 556, 103, 545, 104, 530, 107, 515, 120, 460, 190, 395, 282, 337, 350, 296, 430, 264, 510, 254, 590, 250, 680, 275, 748, 312, ...to(748, 312, 778, 250), ...to(778, 250, 752, 176), 800, 212, 850, 238, 900, 238, 925, 238, 945, 232, 968, 222, ...to(968, 222, 900, 330), ...to(900, 330, 870, 740), 820, 752, 780, 758, 730, 766, 660, 776, 600, 780, 540, 776, 480, 772, 430, 762, 380, 748, 335, 738, 300, 722, 262, 704, 210, 675, 150, 630, 125, 592, 116, 578, 112, 568, 114, 560]),
+    stalkLine: curves([1080, 393, 1120, 405, 1150, 414, 1178, 414, 1200, 414, 1204, 413, 1218, 410, ...to(1218, 410, 1228, 636), 1208, 628, 1185, 624, 1150, 624, 1125, 624, 1105, 630, 1090, 638]),
+    stalk: curves([1085, 404, 1115, 414, 1145, 423, 1178, 423, 1200, 423, 1218, 416, 1236, 405, 1210, 440, 1196, 475, 1196, 515, 1196, 570, 1212, 610, 1240, 643, 1215, 625, 1185, 615, 1150, 615, 1130, 615, 1110, 618, 1092, 628, ...to(1092, 628, 1050, 520)]),
+    head: curves([282, 347, 330, 365, 370, 430, 370, 495, 370, 570, 325, 645, 265, 694, 210, 665, 150, 615, 122, 566, 112, 555, 113, 542, 115, 530, 125, 465, 200, 395, 282, 347]),
+    band: curves([297, 338, ...to(297, 338, 385, 298), 440, 350, 492, 430, 492, 500, 492, 570, 445, 605, 420, 640, 400, 668, 385, 700, 375, 737, 340, 728, 305, 715, 272, 697, 335, 640, 385, 570, 385, 500, 385, 430, 350, 365, 297, 338]),
+    middle: curves([405, 291, 440, 276, 475, 266, 510, 263, 590, 256, 680, 276, 750, 301, 735, 345, 690, 385, 650, 425, 630, 445, 615, 465, 604, 488, ...to(604, 488, 560, 560), ...to(560, 560, 590, 672), ...to(590, 672, 727, 757), 660, 768, 600, 772, 540, 768, 480, 764, 430, 752, 392, 742, 405, 690, 425, 655, 450, 625, 480, 585, 512, 545, 512, 500, 512, 425, 460, 340, 405, 291]),
+    saddle: curves([752, 185, 800, 222, 850, 249, 900, 249, 925, 249, 945, 242, 966, 232, ...to(966, 232, 890, 340), ...to(890, 340, 866, 731), ...to(866, 731, 747, 755), ...to(747, 755, 645, 690), ...to(645, 690, 600, 560), ...to(600, 560, 620, 478), 650, 440, 700, 390, 740, 345, 765, 310, 781, 280, 781, 250, 781, 222, 770, 205, 752, 185]),
+    rearLine: curves([965, 231, 990, 212, 1018, 197, 1050, 197, 1100, 197, 1136, 245, 1136, 300, 1136, 350, 1120, 385, 1098, 415, 1075, 450, 1068, 480, 1068, 520, 1068, 590, 1085, 622, 1105, 634, 1130, 650, 1143, 672, 1142, 700, 1142, 760, 1075, 809, 1008, 809, 940, 809, 890, 775, 866, 731, 835, 670, 823, 600, 823, 525, 823, 420, 880, 295, 965, 231]),
+    rear: curves([1030, 242, 1075, 242, 1099, 285, 1099, 325, 1099, 390, 1050, 445, 1050, 520, 1050, 600, 1103, 640, 1103, 685, 1103, 730, 1045, 776, 980, 776, 900, 776, 844, 645, 844, 525, 844, 430, 878, 362, 930, 305, 962, 268, 995, 242, 1030, 242]),
+    rearTop: curves([903, 338, 940, 295, 985, 256, 1035, 255, 1075, 255, 1099, 290, 1099, 325, 1099, 360, 1090, 390, 1075, 420, 1020, 392, 960, 358, 903, 338]),
+    sideLine: curves([563, 522, 600, 485, 650, 460, 698, 460, 760, 460, 804, 510, 804, 567, 804, 635, 742, 692, 675, 692, 640, 692, 610, 680, 586, 666, ...to(586, 666, 640, 580)]),
+    side: curves([528, 566, 555, 520, 610, 484, 662, 484, 718, 484, 759, 525, 759, 573, 759, 635, 712, 683, 655, 683, 628, 683, 605, 677, 586, 666, 558, 650, 535, 610, 528, 566]),
+    sideShine: curves([530, 564, 558, 522, 610, 484, 662, 484, 680, 484, 695, 488, 708, 494, 650, 492, 575, 515, 530, 564]),
+    mouth: curves([108, 547, 118, 556, 135, 564, 156, 571, 140, 569, 125, 564, 110, 561]),
+  };
+}
+
+/** Thin darker creases on a fin, each a tapered sliver from one point to another. */
+function finRays(ctx: CanvasRenderingContext2D, rays: [number, number, number, number][]) {
+  ctx.fillStyle = 'rgba(236,62,0,0.5)';
+  for (const [x0, y0, x1, y1] of rays) {
+    const len = Math.hypot(x1 - x0, y1 - y0);
+    const nx = ((y0 - y1) / len) * 5;
+    const ny = ((x1 - x0) / len) * 5;
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.lineTo(x1 + nx, y1 + ny);
+    ctx.lineTo(x1 - nx, y1 - ny);
+    ctx.fill();
+  }
+}
+
+function clownfish(ctx: CanvasRenderingContext2D, c: Creature) {
+  const s = (clownShapes ??= buildClown());
+  const k = 0.0198 * reefFishScale(c.tint);
+  ctx.scale(-k, k);
+  ctx.translate(-806, -520);
+  const [top, bottom, tail] = CLOWN_ORANGES[shadeOf(c.tint, SHADE_COUNT.clownfish)];
+  const orange = ctx.createLinearGradient(0, 160, 0, 880);
+  orange.addColorStop(0, top);
+  orange.addColorStop(1, bottom);
+  const fill = (path: Path2D, color: string | CanvasGradient) => {
+    ctx.fillStyle = color;
+    ctx.fill(path);
+  };
+  /** Draws inside a shape only, for the shine and shade strips. */
+  const within = (path: Path2D, draw: () => void) => {
+    ctx.save();
+    ctx.clip(path);
+    draw();
+    ctx.restore();
+  };
+  const strip = (d: number[], color: string, width: number) => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    ctx.moveTo(d[0], d[1]);
+    ctx.bezierCurveTo(d[2], d[3], d[4], d[5], d[6], d[7]);
+    ctx.stroke();
+  };
+
+  fill(s.dorsalLine, CLOWN_LINE);
+  fill(s.dorsal, orange);
+  within(s.dorsal, () => {
+    finRays(ctx, [[552, 244, 628, 168], [594, 244, 678, 182], [640, 254, 718, 212]]);
+    strip([508, 268, 522, 200, 562, 159, 625, 159], CLOWN_SHINE, 24);
+    strip([500, 261, 590, 246, 680, 266, 750, 292], CLOWN_SHADE, 22);
+  });
+  fill(s.ventralLine, CLOWN_LINE);
+  fill(s.ventral, orange);
+  within(s.ventral, () => {
+    finRays(ctx, [[598, 880, 528, 776], [652, 870, 562, 784], [704, 850, 620, 796]]);
+    strip([480, 762, 560, 776, 640, 774, 730, 760], CLOWN_SHADE, 40);
+  });
+
+  fill(s.stalkLine, CLOWN_LINE);
+  fill(s.stalk, CLOWN_WHITE);
+  within(s.stalk, () => strip([1080, 640, 1130, 590, 1190, 590, 1245, 632], CLOWN_WHITE_SHADE, 34));
+  fill(s.bodyLine, CLOWN_LINE);
+
+  fill(s.head, orange);
+  within(s.head, () => strip([116, 530, 125, 465, 200, 395, 290, 345], CLOWN_SHINE, 50));
+  fill(s.band, CLOWN_WHITE);
+  within(s.band, () => strip([260, 695, 300, 725, 340, 738, 385, 742], CLOWN_WHITE_SHADE, 56));
+  fill(s.middle, orange);
+  within(s.middle, () => {
+    strip([405, 296, 475, 262, 600, 250, 760, 310], CLOWN_SHINE, 56);
+    strip([385, 752, 480, 777, 620, 782, 735, 764], CLOWN_SHADE, 50);
+  });
+  fill(s.saddle, CLOWN_WHITE);
+  within(s.saddle, () => strip([700, 768, 760, 760, 820, 748, 880, 734], CLOWN_WHITE_SHADE, 40));
+
+  fill(s.rearLine, CLOWN_LINE);
+  fill(s.rear, orange);
+  within(s.rear, () => {
+    fill(s.rearTop, 'rgba(248,70,0,0.6)');
+    strip([1030, 246, 975, 250, 915, 305, 880, 365], CLOWN_SHINE, 28);
+    strip([890, 350, 960, 372, 1020, 404, 1078, 436], CLOWN_SHINE, 24);
+    ctx.fillStyle = CLOWN_SHADE;
+    ctx.beginPath();
+    ctx.moveTo(878, 714);
+    ctx.bezierCurveTo(960, 695, 1030, 660, 1084, 628);
+    ctx.lineTo(1100, 655);
+    ctx.bezierCurveTo(1040, 700, 970, 750, 905, 760);
+    ctx.fill();
+  });
+
+  const length = 295;
+  const swing = tailSwing(c, 11, FISH_FULL_SPEED);
+  const [outline, inner, shine] = CLOWN_TAIL.map((d) => Array.from({ length: d.length / 2 }, (_, i): [number, number] => [d[i * 2], d[i * 2 + 1]]));
+  const trace = (p: [number, number][]) => {
+    ctx.beginPath();
+    ctx.moveTo(-p[0][0], p[0][1]);
+    for (let i = 1; i < p.length; i += 3) ctx.bezierCurveTo(-p[i][0], p[i][1], -p[i + 1][0], p[i + 1][1], -p[i + 2][0], p[i + 2][1]);
+    ctx.closePath();
+  };
+  swimTail(ctx, CLOWN_HINGE, c.phase, swing, outline, CLOWN_LINE, trace, () => {
+    trace(tailPoints(inner, c.phase, swing, length));
+    ctx.fillStyle = tail;
+    ctx.fill();
+    trace(tailPoints(shine, c.phase, swing, length));
+    ctx.fillStyle = CLOWN_SHINE;
+    ctx.fill();
+  }, false);
+
+  // side fin, paddling from its root
+  ctx.save();
+  ctx.translate(560, 590);
+  ctx.rotate(REDUCED_MOTION ? 0 : 0.09 * Math.sin(c.phase * 6));
+  ctx.translate(-560, -590);
+  fill(s.sideLine, CLOWN_LINE);
+  fill(s.side, orange);
+  within(s.side, () => finRays(ctx, [[595, 550, 735, 505], [598, 578, 760, 552], [598, 600, 755, 608], [596, 632, 722, 672]]));
+  fill(s.sideShine, CLOWN_SHINE);
+  ctx.restore();
+
+  fill(s.mouth, CLOWN_LINE);
+  ctx.fillStyle = CLOWN_LINE;
+  ctx.beginPath();
+  ctx.ellipse(280.5, 425, 47.5, 46, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#FFFFFF';
+  ctx.beginPath();
+  ctx.arc(266, 410, 10.5, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+/** Narwhal shapes are in the reference image's own pixels: it spans about x 36..955 around (496, 500), tusk toward +x. */
+const NARWHAL_SKIN = '#586877';
+const NARWHAL_BACK = '#434F5C';
+const NARWHAL_FIN = '#3E4955';
+/** The lower edge of the dark mottled back, from the tail stock to the head. */
+const NARWHAL_MOTTLE: [number, number][] = [
+  [204, 540], [204, 528], [207, 515], [220, 496], [228, 491], [217, 486], [228, 478], [241, 483], [253, 479], [270, 488], [286, 481], [296, 468], [312, 459], [332, 454], [356, 454],
+  [358, 443], [372, 442], [378, 449], [396, 447], [404, 457], [418, 459], [427, 450], [414, 440], [421, 429], [436, 429], [446, 440], [464, 436], [484, 443], [496, 433], [511, 434],
+  [514, 442], [511, 448], [521, 447], [522, 437], [536, 433], [544, 442], [532, 452], [539, 456], [552, 446], [560, 451], [567, 443], [580, 444], [592, 433], [605, 431], [601, 425],
+  [610, 417], [626, 410],
+];
+/** Pale spots on the dark back as [x, y, rx, ry, tilt]. */
+const NARWHAL_SPOTS: [number, number, number, number, number][] = [[303, 453, 11.5, 6.5, -0.35], [392, 426, 13.5, 7, -0.2], [467, 420, 12, 7, 0], [507, 421, 10, 6, 0]];
+/** The grey grooves spiralling up the tusk, each from its top end to its bottom end. */
+const NARWHAL_GROOVES: [number, number, number, number][] = [[746, 425, 736, 455], [769, 418, 759, 446], [791, 412, 781, 437], [813, 405, 803, 429], [835, 398, 827, 419], [854, 393, 847, 410], [874, 387, 868, 402], [897, 380, 893, 391], [918, 374, 915, 383]];
+
+function narwhal(ctx: CanvasRenderingContext2D, c: Creature) {
+  ctx.scale(NARWHAL_SCALE, NARWHAL_SCALE);
+  ctx.translate(-496, -500);
+  const beat = REDUCED_MOTION ? 0 : Math.sin(c.phase * 1.5);
+  /** Draws a part turned by `angle` about a hinge. */
+  const hinged = (x: number, y: number, angle: number, draw: () => void) => {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.translate(-x, -y);
+    draw();
+    ctx.restore();
+  };
+  const body = () => {
+    ctx.beginPath();
+    ctx.moveTo(112, 534);
+    ctx.bezierCurveTo(170, 497, 230, 468, 290, 444);
+    ctx.bezierCurveTo(352, 419, 400, 408, 465, 408);
+    ctx.bezierCurveTo(522, 408, 540, 414, 590, 413);
+    ctx.bezierCurveTo(625, 412, 645, 407, 665, 407);
+    ctx.bezierCurveTo(702, 408, 730, 430, 729, 459);
+    ctx.bezierCurveTo(728, 478, 715, 493, 700, 509);
+    ctx.bezierCurveTo(662, 548, 575, 574, 480, 574);
+    ctx.bezierCurveTo(400, 574, 330, 551, 240, 551);
+    ctx.bezierCurveTo(190, 552, 165, 561, 128, 561);
+    ctx.lineTo(112, 552);
+    ctx.closePath();
+  };
+
+  // tusk
+  ctx.fillStyle = '#E5E8E5';
+  ctx.beginPath();
+  ctx.moveTo(700, 438);
+  ctx.lineTo(954, 363.5);
+  ctx.lineTo(955, 365.5);
+  ctx.lineTo(712, 463);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#9CA3A3';
+  ctx.lineWidth = 3.8;
+  ctx.lineCap = 'butt';
+  for (const [x0, y0, x1, y1] of NARWHAL_GROOVES) {
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.lineTo(x1, y1);
+    ctx.stroke();
+  }
+  ctx.lineCap = 'round';
+
+  // far flipper
+  hinged(560, 545, beat * 0.04, () => {
+    ctx.fillStyle = '#C2C8CC';
+    ctx.beginPath();
+    ctx.moveTo(528, 598);
+    ctx.quadraticCurveTo(542, 611, 556, 604);
+    ctx.bezierCurveTo(576, 594, 591, 578, 598, 560);
+    ctx.lineTo(560, 555);
+    ctx.closePath();
+    ctx.fill();
+  });
+
+  // far fluke, behind the tail stock
+  hinged(130, 546, beat * 0.17, () => {
+    ctx.fillStyle = NARWHAL_FIN;
+    ctx.beginPath();
+    ctx.moveTo(38, 514);
+    ctx.bezierCurveTo(45, 508, 58, 506, 72, 508);
+    ctx.bezierCurveTo(89, 511, 102, 520, 120, 531);
+    ctx.lineTo(150, 542);
+    ctx.lineTo(105, 561);
+    ctx.lineTo(76, 558);
+    ctx.bezierCurveTo(66, 556, 63, 548, 60, 538);
+    ctx.bezierCurveTo(56, 526, 50, 521, 43, 519);
+    ctx.quadraticCurveTo(37, 516, 38, 514);
+    ctx.fill();
+  });
+
+  ctx.fillStyle = '#E2EBEE';
+  body();
+  ctx.fill();
+  ctx.save();
+  body();
+  ctx.clip();
+  // everything above the wavy line of the pale belly
+  ctx.beginPath();
+  ctx.moveTo(100, 566);
+  ctx.lineTo(150, 556);
+  ctx.bezierCurveTo(163, 550, 170, 543, 185, 543);
+  ctx.bezierCurveTo(201, 545, 206, 533, 222, 534);
+  ctx.bezierCurveTo(232, 534, 238, 537, 246, 536);
+  ctx.bezierCurveTo(260, 535, 268, 527, 282, 528);
+  ctx.bezierCurveTo(296, 528, 302, 535, 314, 534);
+  ctx.bezierCurveTo(328, 533, 336, 527, 351, 527);
+  ctx.bezierCurveTo(374, 528, 390, 541, 407, 541);
+  ctx.bezierCurveTo(425, 542, 445, 533, 464, 533);
+  ctx.bezierCurveTo(482, 533, 490, 543, 505, 542);
+  ctx.bezierCurveTo(515, 541, 522, 539, 532, 539);
+  ctx.lineTo(580, 537);
+  ctx.bezierCurveTo(611, 533, 630, 524, 646, 512);
+  ctx.bezierCurveTo(655, 501, 660, 489, 670, 487);
+  ctx.bezierCurveTo(692, 486, 712, 481, 732, 469);
+  ctx.lineTo(740, 390);
+  ctx.lineTo(100, 390);
+  ctx.closePath();
+  ctx.fillStyle = NARWHAL_SKIN;
+  ctx.fill();
+  ctx.clip();
+  ctx.fillStyle = NARWHAL_BACK;
+  ctx.beginPath();
+  ctx.moveTo(100, 580);
+  ctx.lineTo(...NARWHAL_MOTTLE[0]);
+  for (let i = 1; i < NARWHAL_MOTTLE.length - 1; i++) {
+    const [x, y] = NARWHAL_MOTTLE[i];
+    const [nx, ny] = NARWHAL_MOTTLE[i + 1];
+    ctx.quadraticCurveTo(x, y, (x + nx) / 2, (y + ny) / 2);
+  }
+  ctx.lineTo(...NARWHAL_MOTTLE[NARWHAL_MOTTLE.length - 1]);
+  ctx.lineTo(626, 390);
+  ctx.lineTo(100, 390);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(343.5, 468, 6.2, 5, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = NARWHAL_SKIN;
+  for (const [x, y, rx, ry, tilt] of NARWHAL_SPOTS) {
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, tilt, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // near fluke
+  hinged(130, 546, beat * 0.17, () => {
+    ctx.fillStyle = '#5B6977';
+    ctx.beginPath();
+    ctx.moveTo(142, 541);
+    ctx.bezierCurveTo(140, 537, 133, 537.5, 126, 538.5);
+    ctx.bezierCurveTo(112, 541, 102, 543, 96, 546);
+    ctx.bezierCurveTo(85, 551, 76, 555, 71, 563);
+    ctx.bezierCurveTo(65, 572, 63, 581, 62, 590);
+    ctx.bezierCurveTo(60, 602, 52, 612, 40, 621);
+    ctx.bezierCurveTo(34, 627, 40, 629, 49, 628);
+    ctx.bezierCurveTo(67, 626, 88, 614, 103, 601);
+    ctx.bezierCurveTo(116, 589, 123, 573, 130, 560);
+    ctx.bezierCurveTo(136, 551, 143, 546, 142, 541);
+    ctx.fill();
+  });
+
+  hinged(562, 535, beat * 0.07, () => {
+    ctx.fillStyle = NARWHAL_FIN;
+    ctx.beginPath();
+    ctx.moveTo(492, 607);
+    ctx.bezierCurveTo(494, 614, 506, 613, 521, 609);
+    ctx.bezierCurveTo(548, 600, 572, 579, 580, 560);
+    ctx.bezierCurveTo(586, 546, 589, 532, 583, 526);
+    ctx.bezierCurveTo(578, 520, 566, 520, 558, 521);
+    ctx.bezierCurveTo(546, 524, 540, 531, 534, 540);
+    ctx.bezierCurveTo(526, 548, 521, 553, 517, 562);
+    ctx.bezierCurveTo(511, 577, 507, 587, 500, 594);
+    ctx.bezierCurveTo(494, 600, 490, 603, 492, 607);
+    ctx.fill();
+  });
+
+  ctx.strokeStyle = '#0E1115';
+  ctx.lineWidth = 3.4;
+  ctx.beginPath();
+  ctx.moveTo(666, 487.5);
+  ctx.bezierCurveTo(674, 483, 686, 486, 700, 483.5);
+  ctx.bezierCurveTo(711, 481, 719, 477.5, 726, 473);
+  ctx.stroke();
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(649, 477);
+  ctx.quadraticCurveTo(655.5, 483, 662, 477);
+  ctx.stroke();
+  ctx.fillStyle = '#0E1115';
+  ctx.beginPath();
+  ctx.arc(656, 470.5, 5.4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#FFFFFF';
+  ctx.beginPath();
+  ctx.arc(657.8, 468.8, 1.5, 0, Math.PI * 2);
   ctx.fill();
 }
 

@@ -1,7 +1,6 @@
 const VERSION = "__VERSION__";
 const PRECACHE = "__PRECACHE__";
 const CACHE = `submerge-${VERSION}`;
-const FONT_HOSTS = ["fonts.googleapis.com", "fonts.gstatic.com"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -42,21 +41,6 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
 
-  if (FONT_HOSTS.includes(url.hostname)) {
-    event.respondWith(
-      caches.open(CACHE).then(async (c) => {
-        const hit = await c.match(req);
-        const net = fetch(req)
-          .then((r) => {
-            if (r.ok || r.type === "opaque") c.put(req, r.clone());
-            return r;
-          })
-          .catch(() => hit);
-        return hit || net;
-      }),
-    );
-    return;
-  }
   if (url.origin !== location.origin) return;
 
   if (req.mode === "navigate") {

@@ -23,7 +23,7 @@ import { drawItem, drawSparkle } from '../art/items';
 import { drawRainFall, drawRainRipples, drawSnowFall } from './weather';
 import { drawPolarSky, drawPolarUnder, drawPolarFloes, drawPolarGiant, clipToGiant, drawShelf, drawShelfFar, clipOutsideShelf, drawShelfSplash } from '../art/polar';
 import { waveY, mixColor, lerp, clamp, wrapBubble } from '../util';
-import { BACK_LAYERS } from '../game/world';
+import { BACK_LAYERS, type AirPocket } from '../game/world';
 import { daylight, STARS } from './daylight';
 import { lightCover, type Light } from './lighting';
 
@@ -288,6 +288,74 @@ const SHARK_MIN_LIGHT = 0.33;
 /** The same floor once night vision has fully kicked in, so the outlines do more of the work. */
 const SHARK_DEEP_LIGHT = 0.2;
 const SHARK_FLAT_HITS = new Array<number>(90).fill(-1);
+
+/** How brightly the sub's glow reflects off a pocket's water onto its walls: 1 afloat, fading out as it dives away. */
+function pocketGlow(p: AirPocket, x: number, y: number) {
+  if (y < p.level - p.r * 1.5) return 0;
+  return clamp(1 - (y - p.level - 40) / 160, 0, 1) * clamp((p.r * 1.25 - Math.abs(x - p.x)) / 60, 0, 1);
+}
+
+/** A drifting honeycomb of bright lines, brightest near (x, y). */
+function drawCaustics(ctx: CanvasRenderingContext2D, p: AirPocket, t: number, x: number, y: number, power: number) {
+  const [w, h] = [34, 40];
+  const cols = Math.ceil((p.r * 2.6) / w);
+  const rows = Math.ceil((p.r * 1.6) / h) + 1;
+  // The fixed offsets make the cells uneven; the time terms make them drift.
+  const node = (i: number, j: number): [number, number] => [
+    p.x - p.r * 1.3 + i * w + Math.sin(i * 12.9 + j * 78.2) * 11 + Math.sin(t * 0.9 + i * 1.7 + j * 2.3) * 9 + Math.sin(t * 0.55 + j * 4.1) * 6,
+    p.level - p.r * 1.6 + j * h + ((i + j) % 2 ? -8 : 8) + Math.sin(i * 39.3 + j * 11.1) * 10 + Math.cos(t * 0.75 + i * 2.9 + j * 1.3) * 9,
+  ];
+  const web = new Path2D();
+  const link = (a: [number, number], b: [number, number], bow: number) => {
+    web.moveTo(...a);
+    web.quadraticCurveTo((a[0] + b[0]) / 2 - (b[1] - a[1]) * bow, (a[1] + b[1]) / 2 + (b[0] - a[0]) * bow, ...b);
+  };
+  for (let j = 0; j <= rows; j++) {
+    for (let i = 0; i <= cols; i++) {
+      const a = node(i, j);
+      const bow = Math.sin(t * 0.8 + i * 3.7 + j * 5.9) * 0.22;
+      if (i < cols) link(a, node(i + 1, j), bow);
+      if (j < rows && (i + j) % 2 === 0) link(a, node(i, j + 1), -bow);
+    }
+  }
+  const light = ctx.createRadialGradient(x, y, 0, x, y, p.r * 1.7);
+  light.addColorStop(0, 'rgba(190,236,255,1)');
+  light.addColorStop(0.45, 'rgba(170,224,250,0.65)');
+  light.addColorStop(1, 'rgba(150,210,245,0)');
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.strokeStyle = light;
+  ctx.lineCap = 'round';
+  for (const [width, alpha] of [[9, 0.04], [4, 0.06], [1.5, 0.13]]) {
+    ctx.lineWidth = width;
+    ctx.globalAlpha = alpha * power;
+    ctx.stroke(web);
+  }
+}
+
+/** Fills the part of a pocket above its waterline with air; the caller clips to the cave. */
+function drawAirPocket(ctx: CanvasRenderingContext2D, p: AirPocket, t: number, wall: string, sub: { x: number; y: number }) {
+  const [x0, x1, top] = [p.x - p.r * 1.3, p.x + p.r * 1.3, p.level - p.r * 1.6];
+  const surface = (x: number) => p.level + Math.sin(x * 0.045 + t * 1.8) * 2.5 + Math.sin(x * 0.11 - t * 2.6) * 1.2;
+  ctx.beginPath();
+  ctx.moveTo(x0, top);
+  for (let x = x0; x <= x1; x += 8) ctx.lineTo(x, surface(x));
+  ctx.lineTo(x1, top);
+  ctx.closePath();
+  ctx.fillStyle = wall;
+  ctx.fill();
+  const power = pocketGlow(p, sub.x, sub.y);
+  if (power > 0) {
+    ctx.save();
+    ctx.clip();
+    drawCaustics(ctx, p, t, sub.x, p.level, power);
+    ctx.restore();
+  }
+  ctx.strokeStyle = 'rgba(235,252,255,0.85)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  for (let x = x0; x <= x1; x += 8) ctx.lineTo(x, surface(x));
+  ctx.stroke();
+}
 
 export function renderScene(g: Game) {
   const { ctx, view, cam, world, t } = g;
@@ -672,6 +740,7 @@ export function renderScene(g: Game) {
         drawDimmed(ctx, world.atMouth(d.x, d.y), (c) => drawDeco(c, d.kind, d.size, d.tint, t, 0, space));
         ctx.restore();
       }
+      for (const p of world.airPockets) drawAirPocket(ctx, p, t, mixColor(def.ground[1], '#050A1E', 0.52), g.sub);
       ctx.restore();
     }
 
@@ -1271,6 +1340,10 @@ export function renderScene(g: Game) {
         };
       })
     : [];
+  for (const p of world.airPockets) {
+    const power = pocketGlow(p, g.sub.x, g.sub.y);
+    if (power > 0) lights.push({ x: g.sub.x, y: p.level - p.r * 0.25, r: p.r * 1.2, a: 0.6 * power });
+  }
   for (const b of shipBeams) {
     lights.push({ x: b.x, y: b.y, r: SHIP_BEAM_RANGE, angle: b.angle, spread: SHIP_BEAM_SPREAD, a: lampNight });
   }

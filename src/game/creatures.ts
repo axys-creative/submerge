@@ -1,6 +1,6 @@
 import type { Creature, World } from './world';
-import { CREATURES, FISH_FULL_SPEED, creatureRadius } from '../data/creatures';
-import { MONSTER_SPEED, MONSTER_SURGE, MONSTER_TRAIL, ORCA_CHASE_SPEED, ORCA_LOSE_RANGE } from '../config';
+import { CREATURES, FISH_FULL_SPEED, creatureRadius, isSchoolFish, WALKERS, type Walker } from '../data/creatures';
+import { MONSTER_SPEED, MONSTER_SURGE, MONSTER_TRAIL, ORCA_CHASE_SPEED, ORCA_LOSE_RANGE, PX_PER_M } from '../config';
 import { clamp, damp } from '../util';
 
 export interface Target {
@@ -14,8 +14,60 @@ function steer(c: Creature, tvx: number, tvy: number, k: number, dt: number) {
   c.vy += (tvy - c.vy) * f;
 }
 
+/** Walks a crab along the sea floor: it strolls and pauses, raises its claws at a nearby sub and scuttles off if the sub gets close. */
+function walkCrab(c: Creature, spec: Walker, dt: number, world: World, dx: number, d: number) {
+  c.phase += dt;
+  c.timer -= dt;
+  const alarmed = d < spec.notice;
+  c.alarm = (c.alarm ?? 0) + (Number(alarmed) - (c.alarm ?? 0)) * damp(6, dt);
+  if (c.timer <= 0) {
+    c.state = c.state === 'rest' ? 'idle' : 'rest';
+    c.timer = c.state === 'rest' ? 1 + Math.random() * 3 : 2 + Math.random() * 5;
+    if (c.state === 'idle' && Math.random() < 0.5) c.heading = c.heading === 1 ? -1 : 1;
+  }
+  const fleeing = d < spec.flee;
+  if (fleeing) c.heading = dx > 0 ? -1 : 1;
+  const speed = fleeing ? spec.scuttle : alarmed || c.state === 'rest' ? 0 : spec.walk;
+  c.vx += (c.heading * speed - c.vx) * damp(8, dt);
+  const nx = c.x + c.vx * dt;
+  // the floor depth limit has slack, so a crab never gets stuck at the edge of its range
+  const inBeat = !c.beat || (nx >= c.beat[0] && nx <= c.beat[1]);
+  if (inBeat && world.crabGround(nx, c.maxY / PX_PER_M + 20, spec)) c.x = nx;
+  else {
+    c.vx = 0;
+    if (!fleeing) c.heading = c.heading === 1 ? -1 : 1;
+  }
+  c.gait = (c.gait ?? 0) + (Math.min(1, Math.abs(c.vx) / spec.walk) - (c.gait ?? 0)) * damp(8, dt);
+  // longer legs take longer steps
+  c.stride = (c.stride ?? 0) + c.vx * dt * (10 / spec.half);
+  standCrab(c, spec, world, damp(10, dt));
+}
+
+/** Sits a crab on the floor, tilted to the slope, and notes how the ground under each foot differs from that slope. */
+function standCrab(c: Creature, spec: Walker, world: World, ease: number) {
+  const k = spec.scale(c.tint);
+  const ground = (spec.ground - spec.center[1]) * k;
+  const floor = world.floorAt(c.x);
+  const slope = Math.atan2(world.floorAt(c.x + spec.half) - world.floorAt(c.x - spec.half), spec.half * 2);
+  c.tilt = (c.tilt ?? slope) + (slope - (c.tilt ?? slope)) * ease;
+  const cos = Math.cos(c.tilt);
+  const sin = Math.sin(c.tilt);
+  c.y = floor - ground / cos;
+  c.feet = spec.feet.map((foot) => {
+    const u = (foot - spec.center[0]) * k;
+    const x = c.x + u * cos - ground * sin;
+    const line = floor + (x - c.x) * Math.tan(c.tilt!);
+    return clamp(((world.floorAt(x) - line) * cos) / k, -spec.maxDrop, spec.maxDrop);
+  });
+}
+
 export function updateCreature(c: Creature, dt: number, world: World, target: Target | null) {
-  c.phase += c.kind === 'fish' ? dt * (0.75 + 0.75 * Math.min(1, Math.hypot(c.vx, c.vy) / FISH_FULL_SPEED)) : dt;
+  const walker = WALKERS[c.kind];
+  if (walker) {
+    walkCrab(c, walker, dt, world, target ? target.x - c.x : 0, target ? Math.hypot(target.x - c.x, target.y - c.y) : Infinity);
+    return;
+  }
+  c.phase += isSchoolFish(c.kind) ? dt * (0.75 + 0.75 * Math.min(1, Math.hypot(c.vx, c.vy) / FISH_FULL_SPEED)) : dt;
   c.timer -= dt;
   if (c.kind === 'shark') c.mouth = (c.mouth ?? 0) + ((c.state === 'chase' ? 1 : 0) - (c.mouth ?? 0)) * damp(5, dt);
   const dx = target ? target.x - c.x : 0;
@@ -60,11 +112,45 @@ export function updateCreature(c: Creature, dt: number, world: World, target: Ta
     c.vy += (30 - c.vy) * damp(1.2, dt);
   }
 
-  switch (dead ? null : c.kind) {
+  /** The Easter egg pair: the blue tang crosses the zone end to end, darting from the sub, and the clownfish sticks to its side. */
+  const swimTogether = (lead: Creature | undefined) => {
+    if (lead) {
+      const catchUp = (gap: number) => clamp(gap * 2.5, -110, 110);
+      steer(c, lead.vx + catchUp(lead.x - lead.facing * 34 - c.x), lead.vy + catchUp(lead.y + 13 - c.y), 4, dt);
+      return;
+    }
+    if (c.x < 300) c.heading = 1;
+    else if (c.x > world.width - 300) c.heading = -1;
+    if (d < 150) return steer(c, (-dx / d) * 200, (-dy / d) * 140, 3, dt);
+    // drifting between about 20 and 70 m, and climbing over any rise in the way
+    const depth = (45 + 25 * Math.sin(c.x * 0.0016)) * PX_PER_M;
+    const rise = world.blocked(c.x, c.x + c.heading * 80, c.y, 24, 24);
+    steer(c, c.heading * c.speed, rise ? -90 : clamp((depth - c.y) * 0.6, -60, 60) + Math.sin(c.phase * 1.3) * 14, 1.5, dt);
+  };
+
+  switch (dead ? null : c.duo ? 'duo' : c.kind) {
+    case 'duo':
+      swimTogether(c.duo!.lead);
+      break;
     case 'fish':
       if (d < 150) steer(c, (-dx / d) * 170, (-dy / d) * 120, 3, dt);
       else wander(c.speed, 1.5);
       break;
+    case 'bluetang':
+    case 'clownfish': {
+      if (d < 150) steer(c, (-dx / d) * 170, (-dy / d) * 120, 3, dt);
+      const s = c.school;
+      if (!s) {
+        if (d >= 150) wander(c.speed, 1.5);
+        break;
+      }
+      s.t += dt;
+      if (d < 150) break;
+      const a = s.t * s.rate + s.p;
+      const vx = Math.cos(a) * s.range * s.rate + clamp((s.x + Math.sin(a) * s.range + s.dx - c.x) * 0.6, -60, 60);
+      steer(c, vx, (c.homeY - c.y) * 0.5 + Math.sin(c.phase * 0.8 + c.tint * 6) * 14, 1.5, dt);
+      break;
+    }
     case 'jelly':
     case 'moonjelly':
       steer(c, Math.sin(c.phase * 0.3 + c.tint * 9) * 10, Math.sin(c.phase * 1.4) * 24 + (c.homeY - c.y) * 0.15, 2, dt);
@@ -111,8 +197,8 @@ export function updateCreature(c: Creature, dt: number, world: World, target: Ta
       }
       break;
     case 'whale':
-    case 'mobydick':
-      if (c.kind === 'mobydick') {
+    case 'whitewhale':
+      if (c.kind === 'whitewhale') {
         if (c.state === 'lunge') {
           const f = Math.exp(-0.9 * dt);
           c.vx *= f;
@@ -194,6 +280,9 @@ export function updateCreature(c: Creature, dt: number, world: World, target: Ta
       break;
     case 'whaleshark':
       cruise(48, 700, 20, 36, 0.15, 10, 0.2, 0.5);
+      break;
+    case 'narwhal':
+      cruise(55, 700, 16, 30, 0.14, 12, 0.3, 0.5);
       break;
     case 'bluewhale':
       cruise(30, 900, 40, 50, 0.12, 8, 0.1, 0.35);
@@ -324,7 +413,7 @@ export function updateCreature(c: Creature, dt: number, world: World, target: Ta
   const ny = c.y + c.vy * dt;
   if (world.iceHit(c.x, ny, r * 1.6, r + 20, r + 20)) c.vy = -c.vy * 0.5;
   else c.y = ny;
-  const top = c.kind === 'fish' ? 30 : Math.max(40, c.minY * 0.5);
+  const top = isSchoolFish(c.kind) ? 30 : Math.max(40, c.minY * 0.5);
   const ahead = world.clearFloorAt(c.x + c.vx * 0.8, r * 2);
   const bottom = Math.min(Math.min(world.clearFloorAt(c.x, r * 2), ahead) - r - 12, c.maxY * 1.15);
   if (c.y < top) {

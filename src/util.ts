@@ -20,6 +20,8 @@ export const damp = (k: number, dt: number) => 1 - Math.exp(-k * dt);
 
 export const money = (n: number) => '$' + Math.floor(n).toLocaleString('en-US');
 
+export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
 export function waveY(x: number, t: number) {
   return Math.sin(x * 0.012 + t * 1.6) * 5 + Math.sin(x * 0.031 - t * 2.2) * 2.5;
 }

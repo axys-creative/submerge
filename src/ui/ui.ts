@@ -7,7 +7,9 @@ import shopkeeper from "../assets/svgs/shopkeeper.svg?raw";
 import type { Game } from "../game/game";
 import { ZEN_BARS } from "../game/audio";
 import type { Action } from "../game/input";
-import { exportCode, importCode, type GearToggle, type SwitchMode } from "../game/save";
+import { exportCode, importCode, loadSave, type Difficulty, type GearToggle, type SaveData, type SwitchMode } from "../game/save";
+import { playerCount, players, removePlayer, setPlayer, slot, switchPlayer, takeLanding } from "../game/players";
+import { avatarSvg, bindForm, formHtml, pickerHtml } from "./players";
 import { CELL } from "../game/explored";
 import {
   DEPTH_HOLD_DRAIN,
@@ -36,12 +38,12 @@ import { SKINS, SKIN_ORDER, type SkinId } from "../data/skins";
 import { DEPTH_ZONES, METER_WINDOW, zoneIndexAt } from "../data/depthZones";
 import { ROUTES, PORTAL_LINK, FROZEN, frozenOpen, routesFrom, type Endpoint, type Portal } from "../data/routes";
 import { ITEMS, ITEM_KINDS, type ItemKind } from "../data/items";
-import { drawSub } from "../art/sub";
+import { drawSub, logoPreview } from "../art/sub";
 import { drawItem } from "../art/items";
 import { drawCreature } from "../art/creatures";
 import { BEHAVIOR, BESTIARY, BESTIARY_ZONES } from "../data/bestiary";
 import { CREATURES, CREATURE_EXTENT, type CreatureKind } from "../data/creatures";
-import { money, mixColor } from "../util";
+import { esc, money, mixColor } from "../util";
 import { shelfPolygon } from "../art/polar";
 
 const ICON = {
@@ -59,6 +61,11 @@ const ICON = {
     '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/></svg>',
   menu: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" fill="none"/></svg>',
 };
+
+const DIFFICULTIES: { id: Difficulty; name: string; blurb: string }[] = [
+  { id: "casual", name: "Casual", blurb: "Air pockets in caves, and some loot returns when you come back to a zone." },
+  { id: "challenge", name: "Challenge", blurb: "No help. Surface for air, and treasure you take stays gone." },
+];
 
 const DIM_KEY = "submerge.ui.v1";
 /** How long the controls pill stays open on its own. */
@@ -90,6 +97,8 @@ const devModeOn = () => {
   return ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
 };
 
+// Outlasts the title animations in style.css.
+const TITLE_INTRO_MS = 1800;
 const LOGO = `${import.meta.env.BASE_URL}axys-logo.svg`;
 
 type ModalKind ="title" | "shop" | "menu" | "message" | "map" | "inventory" | "tip";
@@ -99,8 +108,6 @@ const $ = <T extends HTMLElement = HTMLElement>(root: ParentNode, sel: string) =
 
 const RING =
   '<svg class="ring" viewBox="0 0 44 44" aria-hidden="true"><circle class="track" cx="22" cy="22" r="18" pathLength="100"/><circle class="arc" cx="22" cy="22" r="18" pathLength="100"/></svg>';
-
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 const THANKS = "Thank you for collecting all the trash in the area! Please, take a little something for your trouble.";
 
@@ -215,10 +222,14 @@ export class UI {
 
     $(this.root, "#debug-up").onclick = (e) => {
       const btn = (e.target as HTMLElement).closest<HTMLButtonElement>(
-        "[data-dbg], [data-zone], [data-all], [data-weights], [data-radio], [data-gear], [data-fast], [data-skin], [data-rain]",
+        "[data-dbg], [data-zone], [data-all], [data-weights], [data-radio], [data-gear], [data-fast], [data-skin], [data-rain], [data-logo]",
       );
       if (!btn) return;
       btn.blur();
+      if (btn.dataset.logo) {
+        logoPreview.grate = !logoPreview.grate;
+        return;
+      }
       if (btn.dataset.skin) {
         const at = SKIN_ORDER.indexOf(this.game.save.skin) + Number(btn.dataset.skin);
         this.game.setSkin(SKIN_ORDER[(at + SKIN_ORDER.length) % SKIN_ORDER.length]);
@@ -386,7 +397,16 @@ export class UI {
       this.setTouchHidden(localStorage.getItem(TOUCH_HIDDEN_KEY) === "1", false);
     } catch {}
     this.setupTouch();
-    this.showSplash();
+    const landing = takeLanding();
+    if (!landing) this.showSplash();
+    else {
+      this.splashSeen = true;
+      if (landing === "picker" && playerCount() > 1) this.showPlayers(false);
+      else {
+        this.showTitle();
+        if (!game.hasSave && players[slot]) this.showModePick(true);
+      }
+    }
   }
 
   private setTouchHidden(hidden: boolean, save = true) {
@@ -662,7 +682,7 @@ export class UI {
     this.set(
       "dbg",
       UPGRADE_ORDER.map((id) => g.save.upgrades[id]).join() +
-        `|${g.save.zone}|${g.mode}|${g.save.weights}|${g.save.radio}|${g.save.candles}|${g.save.scrubbers}|${g.save.electrolysis}|${g.debugFast}|${g.save.skin}|${g.debugRain}`,
+        `|${g.save.zone}|${g.mode}|${g.save.weights}|${g.save.radio}|${g.save.candles}|${g.save.scrubbers}|${g.save.electrolysis}|${g.debugFast}|${g.save.skin}|${g.debugRain}|${logoPreview.grate}`,
       () => {
         const zone = g.save.zone;
         const prevZone = this.stepZone(zone, -1);
@@ -676,6 +696,7 @@ export class UI {
           `<div class="dbg-row"><button tabindex="-1" data-fast="0"${g.debugFast ? "" : " disabled"}>−</button><span><b>Dev mode</b><small>${g.debugFast ? "On: fast, lit, wide, map revealed, no clipping, no damage" : "Off"}</small></span><button tabindex="-1" data-fast="1"${g.debugFast ? " disabled" : ""}>+</button></div>` +
           `<div class="dbg-row"><button tabindex="-1" data-rain="-1">◀</button><span><b>Rain</b><small>${g.debugRain === null ? "Auto (follows the cycle)" : g.debugRain ? "Always raining" : "Never"}</small></span><button tabindex="-1" data-rain="1">▶</button></div>` +
           `<div class="dbg-row"><button tabindex="-1" data-skin="-1">◀</button><span><b>Skin</b><small>${SKINS[g.save.skin].name}</small></span><button tabindex="-1" data-skin="1">▶</button></div>` +
+          `<div class="dbg-row"><button tabindex="-1" data-logo="-1">◀</button><span><b>OceanGate logo</b><small>${logoPreview.grate ? "OceanGrate" : "Current"}</small></span><button tabindex="-1" data-logo="1">▶</button></div>` +
           "<h4>Upgrades (test)</h4>" +
           `<div class="dbg-row all"><button tabindex="-1" data-all="-1"${master > 0 ? "" : " disabled"}>−</button><span><b>All upgrades</b><small>Level ${master + 1}/${MAX_TEST_LEVEL + 1}</small></span><button tabindex="-1" data-all="1"${master < MAX_TEST_LEVEL ? "" : " disabled"}>+</button></div>` +
           UPGRADE_ORDER.map((id) => {
@@ -1531,6 +1552,7 @@ export class UI {
   }
 
   private splashSeen = false;
+  private introPlayed = false;
 
   private bubbleBurst(host: HTMLElement, n: number, spread: number) {
     for (let i = 0; i < n; i++) {
@@ -1560,15 +1582,58 @@ export class UI {
       window.removeEventListener("keydown", next, true);
       this.modal.classList.add("leaving");
       this.bubbleBurst(bubbles, 26, 0.6);
-      setTimeout(() => this.showTitle(), 1100);
+      setTimeout(() => (playerCount() > 1 ? this.showPlayers(false) : this.showTitle()), 1100);
     };
     window.addEventListener("keydown", next, true);
     this.modal.addEventListener("pointerdown", next, { once: true });
     setTimeout(next, 4600);
   }
 
-  private saveSummary() {
-    const s = this.game.save;
+  private showPlayers(canGoBack: boolean) {
+    const g = this.game;
+    const summaries = players.map((_, i) => {
+      const s = i === slot ? (g.hasSave ? g.save : null) : loadSave(i);
+      return s ? this.saveSummary(s) : "New game";
+    });
+    this.open("title", pickerHtml(summaries, canGoBack), "title-overlay");
+    this.modal.querySelector<HTMLElement>(`[data-pick="${slot}"]`)?.focus();
+    this.modal.onclick = (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLElement>("[data-pick], [data-edit], [data-back]");
+      if (!btn) return;
+      if (btn.dataset.back !== undefined) return this.showTitle();
+      if (btn.dataset.edit) return this.showPlayerForm(Number(btn.dataset.edit));
+      const i = Number(btn.dataset.pick);
+      if (!players[i]) this.showPlayerForm(i);
+      else if (i === slot) this.showTitle();
+      else switchPlayer(i, "title");
+    };
+  }
+
+  private showPlayerForm(i: number) {
+    const isNew = !players[i];
+    this.open("title", formHtml(players[i], i), "title-overlay");
+    this.modal.onclick = null;
+    if (!this.touch) $(this.modal, "#player-name").focus();
+    bindForm(this.modal, i, {
+      save: (player) => {
+        setPlayer(i, player);
+        if (!isNew) this.showPlayers(true);
+        else if (i !== slot) switchPlayer(i, "title");
+        else {
+          this.showTitle();
+          this.showModePick(true);
+        }
+      },
+      back: () => (playerCount() ? this.showPlayers(true) : this.showTitle()),
+      remove: () => {
+        removePlayer(i);
+        if (i !== slot) return this.showPlayers(true);
+        switchPlayer(Math.max(0, players.findIndex(Boolean)), playerCount() > 1 ? "picker" : "title");
+      },
+    });
+  }
+
+  private saveSummary(s: SaveData = this.game.save) {
     const ups = UPGRADE_ORDER.reduce((n, id) => n + s.upgrades[id], 0);
     return `${esc(ZONES[s.zone].name)} · $${s.money.toLocaleString()} · ${ups} upgrade${ups === 1 ? "" : "s"}`;
   }
@@ -1576,14 +1641,19 @@ export class UI {
   showTitle() {
     const g = this.game;
     const has = g.hasSave;
+    const player = players[slot];
     const controls = this.touch
       ? "Drag on the left side to steer. Buttons on the right."
       : "Arrow keys or WASD to move · Space to dive · Enter or E to use shops · Esc for the menu";
     this.open(
       "title",
       `<div class="title-screen">
-        <h1 class="logo">Submerge</h1>
+        <div class="title-brand">
+          <h1 class="logo" aria-label="Submerge">${[..."Submerge"].map((c, i) => `<span aria-hidden="true" style="--i:${i}">${c}</span>`).join("")}</h1>
+          <img class="title-credit" src="${LOGO}" alt="Axys Creative" />
+        </div>
         <p class="tagline">Dive for treasure. Dodge the sharks. Upgrade your sub.</p>
+        ${player ? `<p class="title-player"><span class="avatar-circle">${avatarSvg(player.avatar)}</span><b>${esc(player.name)}</b></p>` : ""}
         <div class="title-actions">
           ${
             has
@@ -1593,22 +1663,42 @@ export class UI {
           }
         </div>
         ${has ? `<p class="title-save">${this.saveSummary()}</p>` : ""}
+        <div class="mode-pick" hidden>
+          <p class="mode-title">Choose how to play</p>
+          <div class="mode-options">
+            ${DIFFICULTIES.map((d) => `<button class="mode-option" data-act="mode" data-mode="${d.id}"><b>${d.name}</b><span>${d.blurb}</span></button>`).join("")}
+          </div>
+          <p class="mode-note">You can change this any time in the menu.</p>
+        </div>
         <div class="confirm" hidden>
-          <p>Start over? This erases your saved sub, money and upgrades.</p>
+          <p>Start over? This erases ${player ? `${esc(player.name)}'s` : "your"} saved sub, money and upgrades.</p>
           <div class="row"><button class="btn danger" data-act="erase">Erase and start over</button><button class="btn ghost" data-act="cancel">Keep my game</button></div>
         </div>
-        <button class="title-link" data-act="howto" aria-expanded="false">How to play</button>
+        <div class="title-links">
+          <button class="title-link" data-act="back" hidden>Back</button>
+          ${playerCount() ? `<button class="title-link" data-act="players">Manage profiles</button>` : ""}
+          <button class="title-link" data-act="howto" aria-expanded="false">How to play</button>
+        </div>
         <p class="title-hint" hidden>${controls}</p>
-        <img class="title-credit" src="${LOGO}" alt="Axys Creative" />
       </div>`,
       "title-overlay",
     );
+    if (!this.introPlayed) {
+      this.introPlayed = true;
+      const screen = $(this.modal, ".title-screen");
+      screen.classList.add("intro");
+      setTimeout(() => screen.classList.remove("intro"), TITLE_INTRO_MS);
+    }
     this.modal.onclick = (e) => {
       const act = (e.target as HTMLElement).closest<HTMLElement>("[data-act]")?.dataset.act;
       if (!act) return;
       if (act === "continue") this.close();
-      if (act === "start") {
-        g.newGame();
+      if (act === "players") return this.showPlayers(true);
+      if (act === "start" && !players[slot]) return this.showPlayerForm(slot);
+      if (act === "start" || act === "erase") this.showModePick(true);
+      if (act === "back") this.showModePick(false);
+      if (act === "mode") {
+        g.newGame((e.target as HTMLElement).closest<HTMLElement>("[data-mode]")!.dataset.mode as Difficulty);
         this.close();
         this.toast(
           `${this.touch ? "Tap Dive" : "Press <kbd>Space</kbd>"} to dive. Grab treasure, then sell it at an island shop.`,
@@ -1622,11 +1712,15 @@ export class UI {
       }
       if (act === "new") $(this.modal, ".confirm").hidden = false;
       if (act === "cancel") $(this.modal, ".confirm").hidden = true;
-      if (act === "erase") {
-        g.newGame();
-        this.close();
-      }
     };
+  }
+
+  private showModePick(on: boolean) {
+    $(this.modal, ".mode-pick").hidden = !on;
+    $(this.modal, '[data-act="back"]').hidden = !on;
+    $(this.modal, ".title-actions").hidden = on;
+    $(this.modal, ".confirm").hidden = true;
+    if (on) $(this.modal, ".mode-option").focus();
   }
 
   showMessage(
@@ -1877,7 +1971,8 @@ export class UI {
     ctx.setTransform(scale, 0, 0, scale, canvas.width / 2, canvas.height / 2);
     drawCreature(ctx, {
       kind, x: 0, y: 0, vx: 0, vy: 0, facing: 1, heading: 1, angle: -Math.PI / 2, homeY: 0, minY: 0, maxY: 1e9,
-      speed: 0, state: "idle", dying: 0, timer: 0, phase: 0, tint: 0.5, nextDive: 0, plan: null,
+      // a tint that shows each kind's reference color
+      speed: 0, state: "idle", dying: 0, timer: 0, phase: 0, tint: kind === "crab" || kind === "spidercrab" ? 0.85 : 0.4965, nextDive: 0, plan: null,
     });
   }
 
@@ -1885,6 +1980,7 @@ export class UI {
     if (this.modalKind === "title") return;
     const g = this.game;
     const st = g.save.stats;
+    const player = players[slot];
     this.open(
       "menu",
       `<div class="card menu">
@@ -1893,6 +1989,10 @@ export class UI {
           <div><b>${st.dives}</b><span>Dives</span></div>
           <div><b>${st.deepest} m</b><span>Deepest</span></div>
           <div><b>${money(st.earned)}</b><span>Earned</span></div>
+        </div>
+        <div class="menu-player">
+          ${player ? `${avatarSvg(player.avatar)}<b>${esc(player.name)}</b>` : ""}
+          <button class="btn small ghost" data-act="players">${playerCount() > 1 ? "Switch player" : "Add player"}</button>
         </div>
         <details class="acc">
           <summary>How to play</summary>
@@ -1924,6 +2024,11 @@ export class UI {
           </details>
         </details>
                 <details class="acc">
+          <summary>Difficulty</summary>
+          <div class="sound-row switch-row"><span>Mode</span><span>${DIFFICULTIES.map((d) => `<button class="btn small ${d.id === g.save.difficulty ? "blue" : "ghost"}" type="button" data-difficulty="${d.id}" aria-pressed="${d.id === g.save.difficulty}">${d.name}</button>`).join(" ")}</span></div>
+          ${DIFFICULTIES.map((d) => `<p class="muted"><b>${d.name}:</b> ${d.blurb}</p>`).join("")}
+        </details>
+        <details class="acc">
           <summary>Sound</summary>
           <label class="sound-row"><input type="checkbox" id="sound-on" ${g.audio.muted ? "" : "checked"}> Sound on</label>
           <label class="sound-row">Sound volume <input type="range" id="volume" min="0" max="100" value="${Math.round(g.audio.volume * 100)}" style="--p:${Math.round(g.audio.volume * 100)}%"><span class="range-val">${Math.round(g.audio.volume * 100)}%</span></label>
@@ -1973,11 +2078,11 @@ export class UI {
                   i === g.save.zone && g.trashStatus
                     ? ` · ${g.trashStatus.got}/${g.trashStatus.total} now`
                     : "";
-                return `<li class="${done ? "done" : ""}"><b>${done ? "✓" : "○"} Squeaky Clean</b><span>${esc(z.name)}: clear every piece of trash${done ? "" : here}</span></li>`;
+                return `<li class="${done ? "done" : ""}"><b>${done ? "✓" : "○"} ${z.trashAward}</b><span>${esc(z.name)}: clear every piece of trash${done ? "" : here}</span></li>`;
               })
               .join("")}${(() => {
               const done = g.save.achievements.includes("upgraded");
-              return `<li class="${done ? "done" : ""}"><b>${done ? "✓" : "○"} Fully Loaded</b><span>Max out every upgrade and own all the gear, including the oxygen candles and dive weights</span></li>`;
+              return `<li class="${done ? "done" : ""}"><b>${done ? "✓" : "○"} Fully Loaded</b><span>Max out every upgrade and own all the gear, including the oxygen candles, radio and dive weights</span></li>`;
             })()}${(() => {
               const done = g.save.achievements.includes("bestiary");
               return `<li class="${done ? "done" : ""}"><b>${done ? "✓" : "○"} Marine Biologist</b><span>Spot every animal and fill the catalog${done ? "" : ` · ${g.save.seen.length}/${BESTIARY.length}`}</span></li>`;
@@ -1994,12 +2099,13 @@ export class UI {
           </details>
           <details class="subacc">
             <summary>Load game</summary>
+            <p class="muted">Loading a code replaces ${player ? `${esc(player.name)}'s` : "your"} game.</p>
             <textarea id="save-in" rows="3" placeholder="Paste a code that starts with SUBMERGE1-"></textarea>
             <div class="row"><button class="btn small blue" data-act="load">Load game</button><span class="error" id="load-msg"></span></div>
           </details>
           <details class="subacc">
             <summary>New game</summary>
-            <p>This erases your saved sub, money and upgrades in this browser.</p>
+            <p>This erases ${player ? `${esc(player.name)}'s` : "your"} saved sub, money and upgrades in this browser.</p>
             <div class="row"><button class="btn small danger" data-act="erase">Erase and start over</button><button class="btn small ghost" data-act="cancel">Cancel</button></div>
           </details>
         </details>
@@ -2089,6 +2195,16 @@ export class UI {
         ($(this.modal, "#sound-on") as HTMLInputElement).checked = true;
       }
       if (target.closest("#touch-controls")) this.setTouchHidden(!this.touchHidden);
+      const mode = target.closest<HTMLElement>("[data-difficulty]");
+      if (mode) {
+        g.setDifficulty(mode.dataset.difficulty as Difficulty);
+        this.modal.querySelectorAll<HTMLElement>("[data-difficulty]").forEach((b) => {
+          const active = b.dataset.difficulty === g.save.difficulty;
+          b.classList.toggle("blue", active);
+          b.classList.toggle("ghost", !active);
+          b.setAttribute("aria-pressed", String(active));
+        });
+      }
       const mapPos = target.closest<HTMLElement>("[data-map-pos]");
       if (mapPos) this.setMapCenter(mapPos.dataset.mapPos === "center");
       const depthPos = target.closest<HTMLElement>("[data-depth-pos]");
@@ -2140,6 +2256,11 @@ export class UI {
         if (why) $(this.modal, "#upg-msg").textContent = why;
         else g.audio.play("chime1");
       }
+      if (act === "players") {
+        if (g.hasSave) g.persist();
+        g.skinPreview = false;
+        return this.showPlayers(true);
+      }
       if (act === "copy") {
         const ta = $<HTMLTextAreaElement>(this.modal, "#save-out");
         const msg = $(this.modal, "#copy-msg");
@@ -2164,9 +2285,8 @@ export class UI {
       }
       if (act === "cancel") target.closest("details")?.removeAttribute("open");
       if (act === "erase") {
-        g.newGame();
-        this.close();
-        this.toast("New game started");
+        this.showTitle();
+        this.showModePick(true);
       }
     };
   }
@@ -2381,13 +2501,13 @@ export class UI {
 
   private shieldTip(hull: number, max: number) {
     if (max === 0)
-      return "<b>No shields.</b> We can't take any hits, and the next one sinks the sub. Visit an island shop to buy bumpers.";
-    if (hull === 0) return "<b>Out of shields!</b> We can't take another hit. Dock to repair them.";
+      return "<b>No bumpers.</b> We can't take any hits, and the next one sinks the sub. Visit an island shop to buy bumpers.";
+    if (hull === 0) return "<b>Out of bumpers!</b> We can't take another hit. Dock to repair them.";
     const more = max < STATS.maxHull.length - 1 ? " Visit a shop for more bumper upgrades." : "";
     const left =
       hull < max
-        ? `<b>${hull} of ${max} shields left.</b> Docking repairs them.`
-        : `<b>${max} ${max === 1 ? "shield" : "shields"}.</b> Each one absorbs a hit.`;
+        ? `<b>${hull} of ${max} bumpers left.</b> Docking repairs them.`
+        : `<b>${max} ${max === 1 ? "bumper" : "bumpers"}.</b> Each one absorbs a hit.`;
     return left + more;
   }
 

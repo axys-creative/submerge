@@ -1,7 +1,7 @@
 import { RIG_RISER } from '../art/rig';
 import { ZONES, type ZoneDef, type CreatureSpawn, type CavePassage } from '../data/zones';
 import { ITEMS, ITEM_KINDS, type ItemKind } from '../data/items';
-import { CREATURES, type CreatureKind } from '../data/creatures';
+import { CREATURES, type CreatureKind, isSchoolFish, isReefFish, WALKERS, type Walker, SHADE_COUNT, tintFor } from '../data/creatures';
 import { MONSTER_TRAIL, PX_PER_M, SCENERY_DENSITY } from '../config';
 import { BONE_KINDS, BONE_WEIGHTS, type BoneKind } from '../art/bones';
 import { clamp, money, mulberry32, rand, type Rng } from '../util';
@@ -55,7 +55,7 @@ function foundItem(kind: ItemKind): string[] {
   const forced = zones.filter(({ z }) => z.floorLoot?.some((f) => f.kind === kind)).map(({ n }) => n);
   const floor = d.weight > 0 || forced.length ? withItems.filter(({ z, n }) => z.floorLoot?.some((f) => f.kind === kind) || d.weight > 0 && z.items > 0 && allowed(n, false) && overlaps(Math.max(15, Math.min(...z.floor)), Math.min(Math.max(...z.floor), z.lootCap ?? Infinity))).map(({ n }) => n) : [];
   const cave = zones.filter(({ z, n }) =>
-    (z.caves ?? []).some((c) =>
+    (kind === 'idol' && z.caveIdol) || (z.caves ?? []).some((c) =>
       c.passages.some((p) => {
         if (!p.loot) return false;
         if (p.kinds) return p.kinds.includes(kind);
@@ -93,6 +93,8 @@ export const FLOOR_SLOT = 100;
 export const CHEST_SLOT = 500;
 const CAVE_COIN_SLOT = 300;
 const WRECK_COIN_SLOT = 800;
+const CAVE_IDOL_SLOT = 400;
+const CAVE_IDOL_CHANCE = 0.5;
 
 export interface Salvage {
   zone: number;
@@ -184,6 +186,17 @@ export interface CaveBlob {
 const BLOB_SPACING = 22;
 /** Tunnels (not round rooms) are drawn this many times wider than their listed radius. */
 const TUNNEL_WIDEN = 1;
+export interface AirPocket {
+  x: number;
+  from: number;
+  at: number;
+  level: number;
+  r: number;
+}
+
+/** How far below a pocket's water surface the sub still counts as floating in it, in px. */
+const POCKET_SURFACE_REACH = 60;
+
 /** How far a visit's random shift can move a cave point sideways in px, and up or down in meters. */
 const CAVE_SHIFT_X = 90;
 /** Narrowest a tunnel's wavering wall may get in px, so the sub always fits through. */
@@ -251,6 +264,10 @@ export interface Creature {
   mouth?: number;
   /** In the catalog zone, set once the animal has been clicked: it then behaves as in the game instead of holding still. */
   free?: boolean;
+  /** One of the Easter egg pair; the clownfish has the blue tang it follows as `lead`. */
+  duo?: { lead?: Creature };
+  /** Limits a catalog crab's walk to this x range. */
+  beat?: [number, number];
   /** An orca that was bumped and is hunting the sub. */
   hunt?: boolean;
   /** Seconds since the creature died (anglerfish only). */
@@ -258,7 +275,15 @@ export interface Creature {
   timer: number;
   phase: number;
   tint: number;
-  /** Seconds before Moby Dick can lunge again. */
+  /** A reef fish's place in its school, which patrols `range` px either side of `x`; `dx` is this fish's offset in it. */
+  school?: { x: number; dx: number; range: number; rate: number; p: number; t: number };
+  /** A crab's slope tilt, how far the ground under each of its 8 feet drops (image px), its leg cycle, how much it is walking and how alarmed it is. */
+  tilt?: number;
+  feet?: number[];
+  stride?: number;
+  gait?: number;
+  alarm?: number;
+  /** Seconds before the white whale can lunge again. */
   lungeWait?: number;
   /** Seconds until a sperm whale's next dive. */
   nextDive: number;
@@ -310,6 +335,28 @@ export class World {
   private readonly coinRng: Rng;
   /** The zone's passages with this visit's random shifts applied. */
   private passages: CavePassage[] = [];
+  private pockets: AirPocket[] = [];
+  private pocketBlobs: CaveBlob[] = [];
+  private pocketsOpen = false;
+
+  get airPockets(): readonly AirPocket[] {
+    return this.pocketsOpen ? this.pockets : [];
+  }
+
+  /** Carves or fills in the air pockets; their blobs stay at the end of `caveBlobs`. */
+  setAirPockets(open: boolean) {
+    if (open === this.pocketsOpen) return;
+    this.pocketsOpen = open;
+    if (open) this.caveBlobs.push(...this.pocketBlobs);
+    else this.caveBlobs.length -= this.pocketBlobs.length;
+    this.nav = null;
+  }
+
+  /** The height of the water's surface over (x, y): 0 for the sea, lower down inside an air pocket. */
+  waterline(x: number, y: number): number {
+    const p = this.airPockets.find((p) => Math.abs(x - p.x) < p.r * 1.25 && y > p.level - p.r * 1.5 && y < p.level + POCKET_SURFACE_REACH);
+    return p?.level ?? 0;
+  }
 
   /** The portal stone on the sea floor, if the zone has one. */
   stone: { x: number; y: number } | null = null;
@@ -383,6 +430,7 @@ export class World {
     }
     for (const it of this.items) if (it.cave !== undefined && it.cave >= FLOOR_SLOT && taken.includes(it.cave)) it.alive = false;
     this.placeCaveLoot(taken);
+    if (this.def.caveIdol) this.placeCaveIdol(mulberry32((lootSeed ^ (index * 15485863)) >>> 0), taken);
     this.def.wrecks.forEach((w, i) => {
       this.wreckFx.push(createWreckFx(w.kind));
       const kinds: ItemKind[] =
@@ -415,6 +463,7 @@ export class World {
       for (let i = 0; i < spec.count; i++) this.spawn(spec, i === 0 && spec.kind === 'bigfin' && this.def.rig ? this.def.rig.x + RIG_RISER : undefined);
     }
     this.spawnLeviathan();
+    if (this.def.fishFriends) this.spawnFriends();
     if (salvage?.zone === index) this.placeSalvage(salvage);
     if (this.def.catalog) this.buildCatalog();
   }
@@ -699,6 +748,12 @@ export class World {
     const kick = (x: number, k: number) => Math.sin(x * 12.9898 + salt * k) * 43758.5453 % 1;
     for (const c of this.def.caves ?? []) {
       const pinned = c.abyss ? null : c.passages[0].pts[0][0];
+      const a = c.airPocket;
+      if (a) {
+        const dx = c.fixed ? 0 : Math.round(kick(a.x, 1) * CAVE_SHIFT_X);
+        const dm = c.fixed ? 0 : Math.round(kick(a.x, 2) * CAVE_SHIFT_M);
+        this.pockets.push({ x: a.x + dx, from: a.from + dm, at: a.at + dm, level: (a.level + dm) * PX_PER_M, r: a.r });
+      }
       for (const p of c.passages) {
         this.passages.push(c.abyss || c.fixed ? p : {
           ...p,
@@ -716,7 +771,7 @@ export class World {
     const sharpTurns = { n: 0 };
     this.shiftPassages();
     const joints = new Set(this.passages.flatMap((p) => [p.pts[0], p.pts[p.pts.length - 1]]).map(([x, m]) => `${x},${m * PX_PER_M}`));
-    this.passages.forEach((p, n) => {
+    const carve = (p: CavePassage, n: number) => {
       const seed = n * 1.7;
       const pts = p.pts.map(([x, m]) => [x, m * PX_PER_M] as [number, number]);
       if (pts.length === 1 && p.hole) {
@@ -757,7 +812,15 @@ export class World {
       }
       const [lx, ly] = path[path.length - 1];
       this.caveBlobs.push({ x: lx, y: ly, r });
+    };
+    this.passages.forEach(carve);
+    const start = this.caveBlobs.length;
+    this.pockets.forEach((p, i) => {
+      const n = this.passages.length + i * 2;
+      carve({ pts: [[p.x, p.from], [p.x, p.at]], r: p.r * 0.85 }, n);
+      carve({ pts: [[p.x, p.at]], r: p.r }, n + 1);
     });
+    this.pocketBlobs = this.caveBlobs.splice(start);
   }
 
   private placeCaveLoot(taken: number[]) {
@@ -790,6 +853,31 @@ export class World {
         it.alive = !taken.includes(it.cave);
         this.items.push(it);
         if (kind === 'chest') this.coinBeside(it, CAVE_COIN_SLOT + it.cave, true, taken);
+      }
+    }
+  }
+
+  private placeCaveIdol(r: Rng, taken: number[]) {
+    r();
+    if (r() >= CAVE_IDOL_CHANCE) return;
+    const chambers = this.passages.filter((p) => p.pts.length === 1 && !p.hole);
+    while (chambers.length) {
+      const [p] = chambers.splice(Math.floor(r() * chambers.length), 1);
+      const cy = p.pts[0][1] * PX_PER_M;
+      for (let tries = 0; tries < 30; tries++) {
+        const x = p.pts[0][0] + rand(r, -0.6, 0.6) * p.r;
+        if (this.caveSolid(x, cy)) continue;
+        let y = cy;
+        while (y < cy + p.r * 2.2 && !this.caveSolid(x, y + 4)) y += 4;
+        if (!this.caveSolid(x, y + 4) || this.items.some((o) => Math.hypot(o.x - x, o.y - y) < 70)) continue;
+        const it = this.blankItem();
+        it.kind = 'idol';
+        it.x = x;
+        it.y = y - ITEMS.idol.size * 0.45;
+        it.cave = CAVE_IDOL_SLOT;
+        it.alive = !taken.includes(it.cave);
+        this.items.push(it);
+        return;
       }
     }
   }
@@ -1229,13 +1317,13 @@ export class World {
       const kind = e.item ?? e.floating?.[0];
       if (kind) foundItem(kind).forEach((text, i) => this.labels.push({ x: e.x, y: y + 34 + 18 * (i + 1), text, note: true }));
     }
-    for (const col of CATALOG.columns) this.headers.push({ x: col.x, y: CATALOG.headerY, text: col.label, sub: col.zones, found: foundIn(col.kinds), harmful: col.kinds.some((k) => CREATURES[k].harmful) });
+    for (const col of CATALOG.columns) this.headers.push({ x: col.x, y: col.y, text: col.label, sub: col.zones, found: foundIn(col.kinds), harmful: col.kinds.some((k) => CREATURES[k].harmful) });
     for (const e of CATALOG.creatures) {
       const y = e.y;
-      for (let i = 0; i < (e.kind === 'fish' ? 5 : 1); i++) {
+      for (let i = 0; i < (isSchoolFish(e.kind) ? 5 : 1); i++) {
         this.creatures.push({
           kind: e.kind,
-          x: e.x + (i - 2) * 40 * (e.kind === 'fish' ? 1 : 0),
+          x: e.x + (i - 2) * (isReefFish(e.kind) ? 38 : e.kind === 'fish' ? 40 : 0),
           y: y + (i % 2) * 24,
           vx: 0,
           vy: 0,
@@ -1255,6 +1343,11 @@ export class World {
           plan: null,
         });
       }
+      if (e.walk) {
+        const c = this.creatures[this.creatures.length - 1];
+        c.free = true;
+        c.beat = e.walk;
+      }
       if (e.kind === 'leviathan') {
         const c = this.creatures[this.creatures.length - 1];
         c.state = 'rest';
@@ -1263,6 +1356,25 @@ export class World {
       }
       if (e.label) this.labels.push({ x: e.x, y: e.tagY, text: e.label, harmful: CREATURES[e.kind].harmful });
     }
+  }
+
+  private spawnFriends() {
+    const x = rand(this.rng, 600, this.layoutWidth - 600);
+    const heading = this.rng() < 0.5 ? 1 : -1;
+    const make = (kind: 'bluetang' | 'clownfish', dx: number, duo: Creature['duo']): Creature => ({
+      kind, x: x + dx, y: 40 * PX_PER_M, vx: 0, vy: 0, facing: heading, heading, angle: -Math.PI / 2, homeY: 40 * PX_PER_M, minY: 0, maxY: 80 * PX_PER_M,
+      speed: 95, state: 'idle', dying: 0, timer: 0, phase: this.rng() * 10, tint: tintFor(1, 0, SHADE_COUNT[kind]), nextDive: 0, plan: null, duo,
+    });
+    const dory = make('bluetang', 0, {});
+    this.creatures.push(dory, make('clownfish', -heading * 36, { lead: dory }));
+  }
+
+  /** Whether a crab can stand at x: gentle open sea floor, not too deep and not over a cave mouth. */
+  crabGround(x: number, maxDepth: number, { half, steep }: Walker) {
+    const floor = this.floorAt(x);
+    if (x < 200 || x > this.width - 200 || floor > maxDepth * PX_PER_M) return false;
+    const edge = half + 5;
+    return Math.abs(this.floorAt(x + half) - this.floorAt(x - half)) < half * 2 * steep && !this.atMouth(x - edge, this.floorAt(x - edge)) && !this.atMouth(x + edge, this.floorAt(x + edge));
   }
 
   /** `beside` puts the animal 25 to 70 m to one side of that x instead of anywhere in the zone. */
@@ -1274,24 +1386,35 @@ export class World {
       const minY = spec.minDepth * PX_PER_M;
       const maxY = Math.min(spec.maxDepth * PX_PER_M, this.floorAt(x) - 60);
       if (maxY < minY + 10) continue;
-      const y = spec.kind === 'stingray' ? this.floorAt(x) - 50 : rand(r, minY, maxY);
+      const walker = WALKERS[spec.kind];
+      const crab = !!walker;
+      if (walker && !this.crabGround(x, spec.maxDepth, walker)) continue;
+      const y = crab ? this.floorAt(x) - 20 : spec.kind === 'stingray' ? this.floorAt(x) - 50 : rand(r, minY, maxY);
       if (this.iceHit(x, y, 300, 160, 160)) continue;
-      const n = spec.group ? Math.floor(rand(r, spec.group[0], spec.group[1] + 1)) : spec.kind === 'fish' ? 4 + Math.floor(r() * 4) : 1;
+      const reef = isReefFish(spec.kind);
+      const n = spec.group ? Math.floor(rand(r, spec.group[0], spec.group[1] + 1)) : reef ? 5 + Math.floor(r() * 3) : spec.kind === 'fish' ? 4 + Math.floor(r() * 4) : 1;
+      // a school wears one shade, in mixed sizes
+      const shades = reef ? SHADE_COUNT[spec.kind as 'bluetang' | 'clownfish'] : 1;
+      const shade = reef ? Math.floor(r() * shades) : 0;
+      const patrol = reef ? { x, range: rand(r, 350, 700), rate: rand(r, 0.07, 0.1), p: r() * Math.PI * 2, t: 0 } : null;
       const tint = r();
       const facing = r() < 0.5 ? 1 : -1;
       for (let i = 0; i < n; i++) {
         const spread = spec.group ? 1 : 0;
         const cy = Math.min(Math.max(y + (spread ? rand(r, -130, 130) : 0), minY), Math.max(minY, this.floorAt(x) - 60));
+        // A loose two-row formation, so the school's fish do not stack on each other.
+        const dx = reef ? (i - (n - 1) / 2) * 32 + rand(r, -7, 7) : 0;
+        const ty = reef ? Math.max(y + (i % 2 ? 16 : -16) + rand(r, -7, 7), minY) : 0;
         this.creatures.push({
           kind: spec.kind,
-          x: x + (spread ? rand(r, -260, 260) : rand(r, -50, 50)),
-          y: spread ? cy : y + rand(r, -30, 30),
+          x: crab ? x : reef ? x + dx : x + (spread ? rand(r, -260, 260) : rand(r, -50, 50)),
+          y: crab ? y : reef ? ty : spread ? cy : y + rand(r, -30, 30),
           vx: 0,
           vy: 0,
           facing,
           heading: facing,
           angle: -Math.PI / 2,
-          homeY: spread ? cy : y,
+          homeY: reef ? ty : spread ? cy : y,
           minY,
           maxY: spec.maxDepth * PX_PER_M,
           speed: rand(r, 45, 75),
@@ -1299,7 +1422,8 @@ export class World {
           dying: 0,
           timer: rand(r, 0, 2),
           phase: r() * 10,
-          tint: spread ? r() : tint,
+          tint: reef ? tintFor(Math.floor(r() * 3), shade, shades) : spread ? r() : tint,
+          school: patrol ? { ...patrol, dx } : undefined,
           nextDive: rand(r, 15, 70),
           plan: null,
         });

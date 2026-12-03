@@ -60,7 +60,7 @@ export const ITEMS: Record<ItemKind, ItemDef> = {
   anchor: { name: 'Anchor', value: 60, minDepth: 40, maxDepth: 900, weight: 4, size: 34, treasure: true, wreckOnly: true },
   wheel: { name: 'Ship Wheel', value: 90, minDepth: 80, maxDepth: 900, weight: 3, size: 27, treasure: true, wreckOnly: true },
   pearl: { name: 'Pearl Clam', value: 180, minDepth: 0, maxDepth: 900, weight: 3, size: 14, treasure: true },
-  giantpearl: { name: 'Giant Pearl Clam', value: 500, minDepth: 0, maxDepth: 900, weight: 1, size: 28, treasure: true, where: { 0: 'none', 1: 'cave' } },
+  giantpearl: { name: 'Giant Pearl Clam', value: 410, minDepth: 0, maxDepth: 900, weight: 1, size: 28, treasure: true, where: { 0: 'none', 1: 'cave' } },
   goldbar: { name: 'Gold Bars', value: 275, minDepth: 180, maxDepth: 900, weight: 2.5, size: 30, treasure: true, wreckOnly: true },
   gem: { name: 'Sea Sapphire', value: 750, minDepth: 300, maxDepth: 900, weight: 1.5, size: 13, treasure: true },
   diamond: { name: 'Diamond', value: 1200, minDepth: 0, maxDepth: 0, weight: 0, size: 18, treasure: true },

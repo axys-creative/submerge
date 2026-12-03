@@ -37,7 +37,7 @@ Then open http://localhost:5173.
 
 ## Saving
 
-The game saves automatically in the browser's local storage, so each player on each device has their own game. The menu has a **save code** that players can copy to back up their game or move it to another device.
+The game saves automatically in the browser's local storage. Up to three players can share a device, each with a name, a picture and their own game; once there are two, the game asks who's playing at launch. The menu has a **save code** that players can copy to back up their game or move it to another device.
 
 ## Adding content
 
