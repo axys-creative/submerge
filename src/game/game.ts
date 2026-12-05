@@ -169,6 +169,7 @@ export interface Blip {
   x: number;
   y: number;
   danger: boolean;
+  animal?: boolean;
   life: number;
   /** Starting life, for the pulse. */
   max: number;
@@ -216,6 +217,11 @@ const SPOT_NOTES: Partial<Record<CreatureKind, { key: string; text: string; colo
   spidercrab: {
     key: "spidercrab",
     text: "A spider crab! Look at those legs.",
+    color: "#6CC5F0",
+  },
+  viperfish: {
+    key: "viperfish",
+    text: "A viperfish! Those are some fangs.",
     color: "#6CC5F0",
   },
   narwhal: {
@@ -3087,6 +3093,7 @@ export class Game {
       orca: "Hit by an orca!",
       orcacalf: "",
       narwhal: "",
+      viperfish: "",
       crab: "",
       spidercrab: "",
       stingray: "",
@@ -3127,6 +3134,7 @@ export class Game {
       whitewhale: "Legend or not, he is still a sperm whale: enormous and slow to turn. Keep clear of him.",
       orca: "Orcas cruise in a pod, but bump one and it will chase you until you dock or outrun it. Give them room.",
       orcacalf: "",
+      viperfish: "",
       narwhal: "",
       crab: "",
       spidercrab: "",
@@ -3512,7 +3520,7 @@ export class Game {
     ping.scanned = ring;
   }
 
-  /** Adds a blip for any danger or treasure (and, at the top level, every animal) the expanding ping ring has just reached, where it was at that moment. */
+  /** Adds a blip for any danger or treasure (and, from level 2, every animal) the expanding ping ring has just reached, where it was at that moment. */
   private markSonarContacts() {
     const ping = this.sonarPings[this.sonarPings.length - 1];
     if (!ping) return;
@@ -3521,13 +3529,14 @@ export class Game {
       Math.hypot(x - ping.x, y - ping.y) - radius <= reach;
     for (const c of this.isShark ? [] : this.world.creatures) {
       const harmful = CREATURES[c.kind].harmful;
-      if (c.state === "dead" || this.pinged.has(c) || (!harmful && this.up.sonar < 3)) continue;
+      if (c.state === "dead" || this.pinged.has(c) || (!harmful && this.up.sonar < 2)) continue;
       if (hit(c.x, c.y, creatureRadius(c))) {
         this.pinged.add(c);
         this.blips.push({
           x: c.x,
           y: c.y,
           danger: harmful && this.save.skin !== "ulysses",
+          animal: true,
           life: ping.linger,
           max: ping.linger,
           shape:
@@ -3537,13 +3546,14 @@ export class Game {
         });
       }
     }
-    for (const w of this.world.def.wrecks) {
+    const remains = this.isShark || this.up.sonar >= 2;
+    for (const w of remains ? this.world.def.wrecks : []) {
       const y = this.world.floorAt(w.x) + 16;
       if (this.pinged.has(w) || !hit(w.x, y, WRECK_SONAR_RADIUS[w.kind])) continue;
       this.pinged.add(w);
       this.blips.push({ x: w.x, y, danger: false, life: ping.linger, max: ping.linger, wreck: w.kind });
     }
-    for (const w of this.weightFx) {
+    for (const w of remains ? this.weightFx : []) {
       if (this.pinged.has(w) || !hit(w.x, w.y, 10)) continue;
       this.pinged.add(w);
       this.blips.push({
@@ -3555,7 +3565,7 @@ export class Game {
         weight: w.rot,
       });
     }
-    for (const d of this.world.deco) {
+    for (const d of remains ? this.world.deco : []) {
       if (d.kind !== "lungsub" || this.pinged.has(d) || !hit(d.x, d.y - 60, 180)) continue;
       this.pinged.add(d);
       this.blips.push({
@@ -3567,7 +3577,7 @@ export class Game {
         relic: true,
       });
     }
-    for (const d of this.world.deco) {
+    for (const d of remains ? this.world.deco : []) {
       if (
         !BONE_KINDS.includes(d.kind as BoneKind) ||
         this.pinged.has(d) ||

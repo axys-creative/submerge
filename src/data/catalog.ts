@@ -51,6 +51,7 @@ const KIND_DEPTH: Record<CreatureKind, [number, number]> = {
   whitewhale: [400, 1100],
   bluewhale: [25, 300],
   narwhal: [20, 200],
+  viperfish: [250, 2500],
   crab: [5, 3999],
   spidercrab: [50, 600],
   whaleshark: [30, 300],
@@ -81,12 +82,12 @@ const WRECKS = [
 ] as const;
 /** One column per species group, left to right; the kinds in a column stack top to bottom. */
 const CREATURE_COLUMNS: CreatureKind[][] = [
-  ['crab'], ['spidercrab'], ['fish'], ['bluetang'], ['clownfish'], ['jelly'], ['moonjelly'], ['turtle'], ['hammerhead'], ['shark'], ['angler'], ['stingray'], ['manta'],
+  ['crab'], ['spidercrab'], ['fish'], ['bluetang'], ['clownfish'], ['jelly'], ['moonjelly'], ['turtle'], ['hammerhead'], ['shark'], ['angler'], ['viperfish'], ['stingray'], ['manta'],
   ['squid'], ['giant'], ['colossal'], ['bigfin'],
   ['orca', 'orcacalf'], ['narwhal'], ['whaleshark'], ['whale', 'whitewhale'], ['bluewhale'], ['leviathan'],
 ];
 /** Half the sideways width a kind actually covers, where that differs from how far it is drawn (upright squid and jellyfish are narrow, a fish school is wide), so every column gets the same gap. */
-const COLUMN_EXTENT: Partial<Record<CreatureKind, number>> = { fish: 110, spidercrab: 230, bluetang: 160, clownfish: 160, jelly: 45 * JELLY_SCALE, moonjelly: 35, turtle: 55 * TURTLE_SCALES[TURTLE_SCALES.length - 1], stingray: 55, manta: 98, angler: 55, squid: 26, colossal: 60, giant: 50, bigfin: 35 };
+const COLUMN_EXTENT: Partial<Record<CreatureKind, number>> = { fish: 110, spidercrab: 180, bluetang: 160, clownfish: 160, jelly: 45 * JELLY_SCALE, moonjelly: 35, turtle: 55 * TURTLE_SCALES[TURTLE_SCALES.length - 1], stingray: 55, manta: 98, angler: 55, squid: 26, colossal: 60, giant: 50, bigfin: 35 };
 /** Kinds shown once instead of in three tints. */
 const SINGLE_VARIANT: CreatureKind[] = ['colossal', 'giant', 'orcacalf', 'narwhal'];
 /** Where column headings sit, and how far above its own tallest animal a heading is pushed up to when that animal reaches higher. */

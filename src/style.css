@@ -913,17 +913,26 @@ textarea:focus {
   }
 }
 
-.logo span {
-  display: inline-block;
+.logo {
+  position: relative;
 }
 
-/* The clip lasts only while the letters rise, so it never cuts the resting shadow. */
+.logo.liquid {
+  color: transparent;
+  text-shadow: none;
+}
+
+.logo-liquid {
+  position: absolute;
+  top: -0.5em;
+  left: -0.5em;
+  width: calc(100% + 1em);
+  height: calc(100% + 1em);
+  pointer-events: none;
+}
+
 .intro .logo {
-  animation: logo-clip 1.15s backwards;
-}
-
-.intro .logo span {
-  animation: letter-up 0.55s cubic-bezier(0.2, 0.9, 0.3, 1.15) calc(0.15s + var(--i) * 0.065s) backwards;
+  animation: logo-surface 1.2s ease-out 0.15s backwards;
 }
 
 .intro > :not(.title-brand) {
@@ -934,12 +943,8 @@ textarea:focus {
   animation: credit-up 0.6s ease-out 1.05s backwards;
 }
 
-@keyframes logo-clip {
-  from, to { clip-path: inset(-1em -1em -0.25em -1em); }
-}
-
-@keyframes letter-up {
-  from { transform: translateY(1.35em); }
+@keyframes logo-surface {
+  from { opacity: 0; }
 }
 
 @keyframes credit-up {
@@ -948,7 +953,6 @@ textarea:focus {
 
 @media (prefers-reduced-motion: reduce) {
   .intro .logo,
-  .intro .logo span,
   .intro > :not(.title-brand),
   .intro .title-credit {
     animation: none;

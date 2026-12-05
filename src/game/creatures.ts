@@ -61,7 +61,21 @@ function standCrab(c: Creature, spec: Walker, world: World, ease: number) {
   });
 }
 
+const TURN_COOLDOWN = 2;
+
 export function updateCreature(c: Creature, dt: number, world: World, target: Target | null) {
+  const facing = c.facing;
+  moveCreature(c, dt, world, target);
+  c.turnWait = Math.max(0, (c.turnWait ?? 0) - dt);
+  // attacks and the dead are free to turn at once
+  if (c.state === 'lunge' || c.state === 'dead') return;
+  if (c.turnWait > 0) {
+    c.facing = facing;
+    if (c.vx * facing < 0) c.vx = 0;
+  } else if (c.facing !== facing) c.turnWait = TURN_COOLDOWN;
+}
+
+function moveCreature(c: Creature, dt: number, world: World, target: Target | null) {
   const walker = WALKERS[c.kind];
   if (walker) {
     walkCrab(c, walker, dt, world, target ? target.x - c.x : 0, target ? Math.hypot(target.x - c.x, target.y - c.y) : Infinity);
@@ -281,6 +295,9 @@ export function updateCreature(c: Creature, dt: number, world: World, target: Ta
     case 'whaleshark':
       cruise(48, 700, 20, 36, 0.15, 10, 0.2, 0.5);
       break;
+    case 'viperfish':
+      cruise(32, 500, 10, 20, 0.2, 14, 0.5, 0.8);
+      break;
     case 'narwhal':
       cruise(55, 700, 16, 30, 0.14, 12, 0.3, 0.5);
       break;
@@ -402,8 +419,14 @@ export function updateCreature(c: Creature, dt: number, world: World, target: Ta
   }
   const nx = clamp(c.x + c.vx * dt, 60, world.width - 60);
   if (world.blocked(c.x, nx, c.y, r * 2, r + 12)) {
+    // the heading turns too, or a cruiser keeps swimming back into the wall
+    const away = nx > c.x ? -1 : 1;
     c.vx = 0;
-    c.facing = c.facing === 1 ? -1 : 1;
+    c.facing = away;
+    if (!c.duo) {
+      c.heading = away;
+      c.timer = Math.max(c.timer, 8);
+    }
   } else if (world.iceHit(nx, c.y, r * 1.6, r + 20, r + 20)) {
     c.heading = c.vx > 0 ? -1 : 1;
     c.facing = c.heading;

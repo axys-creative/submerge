@@ -41,6 +41,7 @@ export const BEHAVIOR: Record<Exclude<CreatureKind, 'leviathan'>, string> = {
   bigfin: 'Drifts in the deep on long, harmless arms.',
   orca: 'Cruises in pods. Bump one and it hunts you down.',
   orcacalf: 'Stays close to its mother.',
+  viperfish: 'Prowls the dark with needle fangs and a long glowing lure. Harmless to a sub.',
   narwhal: 'Cruises the icy water in small pods, long tusk first.',
   whale: 'Cruises slowly, and now and then dives deep before returning.',
   whitewhale: 'Dives like any sperm whale, but lunges when you get close.',

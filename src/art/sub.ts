@@ -4,7 +4,7 @@ import { rrect } from '../util';
 import { drawCameraShark, drawSharkTankBack, drawSharkTankFront, SHARK_EYE, SHARK_LAMP, SHARK_REST_Y, SHARK_SIZE, TANK_HOOK } from './hammerhead';
 import { drawLostSubSkin, LOST_PORTHOLE } from './lostSub';
 import { drawChallenger, challengerPoint, challengerLamp, challengerViewport, challengerWeights, challengerBoomTips, CHALLENGER_GLASS, CHALLENGER_RIM, CHALLENGER_HOOK, CHALLENGER_BASE } from './challenger';
-import { clipOutUlyssesFront, drawUlysses, ULYSSES_SCALE, ULYSSES_WEIGHTS, ULYSSES_DOME, ULYSSES_HOOK, ULYSSES_LAMP, ULYSSES_REAR_LAMP } from './ulysses';
+import { clipOutUlyssesFront, drawUlysses, ULYSSES_SCALE, ULYSSES_WEIGHTS, ULYSSES_DOME, ULYSSES_HOOK, ULYSSES_LAMP, ULYSSES_REAR_LAMP, ULYSSES_REACH } from './ulysses';
 import { bumperShape } from './hullOutline';
 import logoUrl from '../assets/svgs/logo-oceangate.svg';
 import grateLogoUrl from '../assets/svgs/logo-oceangrate.svg';
@@ -170,12 +170,15 @@ export interface AirGear {
 /** The CO2 scrubber: a small labeled box on the hull behind the cabin. */
 function drawScrubber(ctx: CanvasRenderingContext2D, facing: number) {
   ctx.fillStyle = '#2D3A4D';
+  for (const y of [-4, 2]) {
+    ctx.fillRect(-33, y - 1, 8, 2);
+    ctx.beginPath();
+    ctx.arc(-24.5, y, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+  }
   rrect(ctx, -48, -8, 16, 14, 2.5);
   ctx.fill();
   ctx.fillStyle = '#E8EEF5';
-  rrect(ctx, -46.5, -6.5, 13, 11, 1.5);
-  ctx.fill();
-  ctx.fillStyle = '#2D3A4D';
   ctx.font = '700 6px Fredoka, Nunito, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -760,6 +763,8 @@ export function propWake(level: number, cargo: number, skin: SkinId) {
   if (skin !== 'standard' && skin !== 'capsule') return { x: -72, h: 30 };
   return { x: -60 - (PROP_SIZE[level]?.w ?? 20) - STERN_STRETCH[cargo], h };
 }
+/** How far ahead of center the nose is, for the swirl drawn there on straight climbs and dives. */
+export const noseTip = (skin: SkinId) => (skin === 'ulysses' ? ULYSSES_REACH.half : skin === 'challenger' ? 30 : 58);
 export const SHIP_PROP_WAKE = (level: number) => ({ x: -152 - (PROP_SIZE[level]?.w ?? 20), y: 30, h: PROP_SIZE[level]?.h ?? 36 });
 
 /** An outboard motor clamped to the ship's stern, with the sub's propeller at the foot of its leg. */

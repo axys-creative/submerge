@@ -5,7 +5,7 @@ import { MONSTER_SCALE as MS, MONSTER_TRAIL } from '../config';
 import { leviathanSpine } from '../data/leviathan';
 import { mulberry32 } from '../util';
 import { WHALE_REAR_TOP, WHALE_REAR_BOTTOM, WHALE_TAIL } from './whaleShapes';
-import { FISH_FULL_SPEED, BIGFIN_SCALE, SQUID_SCALE, BLUE_WHALE_SCALE, WHITE_WHALE_SCALE, COLOSSAL_SCALE, GIANT_SCALE, GIANT_TENTACLE, SHARK_LENGTH, SHARK_SCALE, greatWhiteScale, anglerScale, mantaScale, ORCA_SCALE, ORCA_CALF_SCALE, ORCA_TILT, STINGRAY_SCALE, HAMMERHEAD_SCALE, turtleScale, reefFishScale, shadeOf, SHADE_COUNT, NARWHAL_SCALE, JELLY_SCALE, moonJellyScale, WHALE_SHARK_SCALE, WHALE_SCALE, whalePitch } from '../data/creatures';
+import { FISH_FULL_SPEED, BIGFIN_SCALE, SQUID_SCALE, BLUE_WHALE_SCALE, WHITE_WHALE_SCALE, COLOSSAL_SCALE, GIANT_SCALE, GIANT_TENTACLE, SHARK_LENGTH, SHARK_SCALE, greatWhiteScale, anglerScale, mantaScale, ORCA_SCALE, ORCA_CALF_SCALE, ORCA_TILT, STINGRAY_SCALE, HAMMERHEAD_SCALE, turtleScale, reefFishScale, viperfishScale, shadeOf, SHADE_COUNT, NARWHAL_SCALE, JELLY_SCALE, moonJellyScale, WHALE_SHARK_SCALE, WHALE_SCALE, whalePitch } from '../data/creatures';
 
 const FISH = ['#FFB547', '#FF7A6B', '#7BDFF2', '#B9F18C'];
 
@@ -113,6 +113,11 @@ export function drawCreature(ctx: CanvasRenderingContext2D, c: Creature, part: L
     case 'clownfish':
       ctx.scale(c.facing, 1);
       clownfish(ctx, c);
+      break;
+    case 'viperfish':
+      ctx.scale(c.facing, 1);
+      ctx.rotate(Math.max(-0.3, Math.min(0.3, Math.atan2(c.vy, Math.max(Math.abs(c.vx), 25)))));
+      viperfish(ctx, c);
       break;
     case 'jelly':
       ctx.scale(JELLY_SCALE, JELLY_SCALE);
@@ -443,32 +448,89 @@ function whale(ctx: CanvasRenderingContext2D, c: Creature, white = false) {
   ctx.fill();
 }
 
-/** A stingray seen from above, about 135 px long with its tail: a rounded diamond with rippling wing tips. */
+/** Stingray colors as [body, wing margins, creases]: the reference's brown, then a sandier and a darker one. */
+const STINGRAY_LOOKS = [['#7A6050', '#99796A', '#463C39'], ['#917757', '#B09478', '#554637'], ['#5F4E49', '#7D6660', '#332B2A']];
+
+/** A stingray seen from above, facing +x. Shapes are in the reference picture's pixels as [distance from the spine, height]. */
 function stingray(ctx: CanvasRenderingContext2D, c: Creature) {
-  const flap = Math.sin(c.phase * 3 + c.tint * 6);
-  const skin = ['#B79A6D', '#9DA9B8', '#B08F8F'][Math.floor(c.tint * 3) % 3];
-  ctx.strokeStyle = '#6E5E45';
-  ctx.lineWidth = 3.5;
-  ctx.beginPath();
-  ctx.moveTo(-26, 0);
-  ctx.quadraticCurveTo(-62, 10 * flap, -108, 6 * flap);
-  ctx.stroke();
+  const flap = REDUCED_MOTION ? 0 : Math.sin(c.phase * 3 + c.tint * 6);
+  const [skin, margin, crease] = STINGRAY_LOOKS[Math.floor(c.tint * 3) % 3];
+  const k = 0.28;
+  /** Places a reference point on one side, spreading the wing tips as they beat and swaying the tail. */
+  const at = (side: number, u: number, v: number): [number, number] => {
+    const wing = v < 290 ? Math.max(0, Math.min(1, (u - 50) / 105)) : 0;
+    const tail = Math.max(0, (v - 300) / 215);
+    return [(185 - v + flap * 14 * wing) * k, side * u * (1 + flap * 0.09 * wing) * k + flap * 8 * tail * tail];
+  };
+  const bez = (side: number, ...p: number[]) => ctx.bezierCurveTo(...at(side, p[0], p[1]), ...at(side, p[2], p[3]), ...at(side, p[4], p[5]));
+
+  // tail
+  const spine = [270, 340, 390, 440, 480, 515];
+  const half = [11, 8, 6.5, 5, 3.5, 0.8];
   ctx.fillStyle = skin;
   ctx.beginPath();
-  ctx.moveTo(38, 0);
-  ctx.quadraticCurveTo(14, -24 - flap * 3, -10, -34 + flap * 5);
-  ctx.quadraticCurveTo(-22, -16, -30, 0);
-  ctx.quadraticCurveTo(-22, 16, -10, 34 - flap * 5);
-  ctx.quadraticCurveTo(14, 24 + flap * 3, 38, 0);
+  spine.forEach((v, i) => (i ? ctx.lineTo(...at(1, half[i], v)) : ctx.moveTo(...at(1, half[i], v))));
+  for (let i = spine.length - 1; i >= 0; i--) ctx.lineTo(...at(-1, half[i], spine[i]));
+  ctx.closePath();
   ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,0.22)';
-  ctx.beginPath();
-  ctx.ellipse(6, 0, 20, 9, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#2B2A33';
-  for (const y of [-9, 9]) {
+
+  // pelvic fins and disc
+  for (const side of [-1, 1]) {
     ctx.beginPath();
-    ctx.arc(22, y, 3, 0, Math.PI * 2);
+    ctx.moveTo(...at(side, 6, 250));
+    ctx.lineTo(...at(side, 48, 266));
+    bez(side, 60, 285, 56, 306, 32, 309);
+    bez(side, 20, 310, 12, 304, 8, 296);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.beginPath();
+  ctx.moveTo(...at(1, 0, 50));
+  for (const side of [1, -1]) {
+    // the second side is traced back from the rear to the nose
+    if (side > 0) {
+      bez(side, 12, 50, 20, 62, 34, 72);
+      bez(side, 70, 92, 112, 114, 140, 142);
+      bez(side, 158, 162, 163, 186, 150, 205);
+      bez(side, 124, 244, 88, 272, 48, 282);
+      bez(side, 30, 286, 12, 286, 0, 286);
+    } else {
+      bez(side, 12, 286, 30, 286, 48, 282);
+      bez(side, 88, 272, 124, 244, 150, 205);
+      bez(side, 163, 186, 158, 162, 140, 142);
+      bez(side, 112, 114, 70, 92, 34, 72);
+      bez(side, 20, 62, 12, 50, 0, 50);
+    }
+  }
+  ctx.fill();
+
+  for (const side of [-1, 1]) {
+    ctx.fillStyle = margin;
+    ctx.beginPath();
+    ctx.moveTo(...at(side, 62, 89));
+    bez(side, 92, 105, 120, 122, 140, 142);
+    bez(side, 158, 162, 163, 186, 150, 205);
+    bez(side, 124, 244, 88, 272, 48, 282);
+    bez(side, 88, 248, 114, 212, 115, 176);
+    bez(side, 116, 136, 94, 106, 62, 89);
+    ctx.fill();
+
+    ctx.strokeStyle = crease;
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(...at(side, 29, 108));
+    bez(side, 44, 128, 42, 170, 27, 214);
+    ctx.moveTo(...at(side, 10, 276));
+    bez(side, 12, 288, 11, 300, 8, 308);
+    ctx.stroke();
+
+    ctx.fillStyle = '#C9B49C';
+    ctx.beginPath();
+    ctx.ellipse(...at(side, 22, 112), 2.6, 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#231F20';
+    ctx.beginPath();
+    ctx.arc(...at(side, 22, 112), 1.3, 0, Math.PI * 2);
     ctx.fill();
   }
 }
@@ -1230,6 +1292,175 @@ function fish(ctx: CanvasRenderingContext2D, c: Creature) {
   ctx.beginPath();
   ctx.arc(9, -1.5, 1.4, 0, Math.PI * 2);
   ctx.fill();
+}
+
+/** Viperfish colors as [body, back, scale lines]: a slate teal and a deep blue. */
+const VIPER_SHADES = [['#3F6468', '#2C474E', '#2A454B'], ['#24438C', '#172C63', '#142A5E']];
+const VIPER_FIN = '#AEBFC4';
+const VIPER_GLOW = '#9FF2E6';
+/** The body from neck to tail as [x, resting y, half height], in drawing units facing +x. */
+const VIPER_SPINE: [number, number, number][] = [[62, -2, 19], [40, -1, 18], [18, 3, 15], [-6, 10, 12], [-30, 15, 10], [-54, 13, 8], [-76, 6, 6], [-96, 0, 4]];
+const VIPER_TAIL: [number, number][] = [[3, -4], [-12, -8], [-36, -20], [-27, 0], [-34, 18], [-12, 8], [3, 4]];
+
+function viperfish(ctx: CanvasRenderingContext2D, c: Creature) {
+  const k = viperfishScale(c.tint);
+  ctx.scale(k, k);
+  const [body, back, scales] = VIPER_SHADES[shadeOf(c.tint, SHADE_COUNT.viperfish)];
+  const wave = (d: number) => (REDUCED_MOTION ? 0 : Math.sin(c.phase * 5 - d * 3.6) * 6 * d);
+  const spine = VIPER_SPINE.map(([x, y, h], i) => ({ x, y: y + wave(i / (VIPER_SPINE.length - 1)), h }));
+  const tail = spine[spine.length - 1];
+  const poly = (pts: [number, number][]) => {
+    ctx.beginPath();
+    pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    ctx.closePath();
+  };
+  const fin = (pts: [number, number][], rays: [number, number, number, number][]) => {
+    ctx.fillStyle = VIPER_FIN;
+    poly(pts);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(40,60,70,0.45)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (const [x0, y0, x1, y1] of rays) {
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+    }
+    ctx.stroke();
+  };
+
+  swimTail(ctx, [tail.x, tail.y], c.phase, tailSwing(c, 8, 40), VIPER_TAIL, VIPER_FIN, poly);
+
+  // dorsal fin, with its first ray drawn out into a long lure
+  const top = (i: number) => spine[i].y - spine[i].h;
+  fin([[44, top(1) + 3], [38, -38], [22, -30], [14, top(2) + 2]], [[40, top(1) + 2, 38, -36], [32, top(1) + 3, 30, -33], [24, top(2), 22, -29]]);
+  const sway = wave(1) * 0.6;
+  const tip = { x: -62, y: -50 + sway };
+  ctx.strokeStyle = VIPER_FIN;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(42, top(1) + 2);
+  ctx.bezierCurveTo(36, -52, -12, -62 + sway, tip.x, tip.y);
+  ctx.stroke();
+
+  // belly and rear fins
+  const low = (i: number) => spine[i].y + spine[i].h;
+  fin([[22, low(2) - 3], [-2, low(2) + 22], [8, low(3) - 3]], [[18, low(2) - 3, 1, low(2) + 18], [13, low(2) - 2, 3, low(2) + 14]]);
+  fin([[-50, low(5) - 2], [-78, low(5) + 13], [-76, low(6) - 2]], [[-56, low(5) - 2, -74, low(5) + 10]]);
+  fin([[-56, spine[5].y - spine[5].h + 2], [-74, spine[5].y - 18], [-78, top(6) + 2]], [[-62, top(5) + 1, -73, spine[5].y - 15]]);
+
+  const edge = (sign: number) => spine.map((p): [number, number] => [p.x, p.y + sign * p.h]);
+  /** Carries the current path through the points as one smooth curve. */
+  const curve = (pts: [number, number][]) => {
+    ctx.lineTo(...pts[0]);
+    for (let i = 1; i < pts.length - 1; i++) ctx.quadraticCurveTo(...pts[i], (pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2);
+    ctx.lineTo(...pts[pts.length - 1]);
+  };
+  const outline = () => {
+    ctx.beginPath();
+    curve(edge(-1));
+    curve(edge(1).reverse());
+    ctx.closePath();
+  };
+  ctx.fillStyle = body;
+  outline();
+  ctx.fill();
+
+  ctx.save();
+  outline();
+  ctx.clip();
+  ctx.fillStyle = back;
+  ctx.beginPath();
+  curve(edge(-1));
+  curve(spine.map((p): [number, number] => [p.x, p.y - p.h * 0.3]).reverse());
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = scales;
+  ctx.lineWidth = 1.3;
+  for (let i = 0; i < spine.length - 1; i++) {
+    const a = spine[i];
+    const b = spine[i + 1];
+    for (let j = 0; j < 3; j++) {
+      const f = j / 3;
+      const x = a.x + (b.x - a.x) * f;
+      const y = a.y + (b.y - a.y) * f;
+      const h = a.h + (b.h - a.h) * f;
+      for (let r = -1; r <= 1; r++) {
+        ctx.beginPath();
+        ctx.arc(x, y + r * h * 0.55 + (j % 2) * 2, 4.5, Math.PI * 0.55, Math.PI * 1.45);
+        ctx.stroke();
+      }
+    }
+  }
+  ctx.restore();
+
+  ctx.fillStyle = VIPER_GLOW;
+  for (let i = 1; i < spine.length - 1; i++) {
+    const p = spine[i];
+    ctx.beginPath();
+    ctx.arc(p.x, p.y + p.h * 0.6, 1.7, 0, Math.PI * 2);
+    ctx.arc((p.x + spine[i + 1].x) / 2, (p.y + p.h * 0.6 + spine[i + 1].y + spine[i + 1].h * 0.6) / 2, 1.3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.beginPath();
+  ctx.arc(tip.x, tip.y, 3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 0.25;
+  ctx.beginPath();
+  ctx.arc(tip.x, tip.y, 7, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+
+  // mouth gape, behind both jaws
+  ctx.fillStyle = '#4A141C';
+  poly([[74, 2], [112, -3], [108, 20], [80, 14]]);
+  ctx.fill();
+
+  // skull and upper jaw
+  ctx.fillStyle = body;
+  ctx.beginPath();
+  ctx.moveTo(56, -20);
+  ctx.bezierCurveTo(74, -28, 96, -24, 112, -8);
+  ctx.quadraticCurveTo(116, -2, 108, -1);
+  ctx.quadraticCurveTo(90, -1, 74, 4);
+  ctx.lineTo(66, 15);
+  ctx.quadraticCurveTo(52, 6, 56, -20);
+  ctx.fill();
+  // lower jaw, jutting past the upper one
+  ctx.fillStyle = back;
+  ctx.beginPath();
+  ctx.moveTo(62, 3);
+  ctx.quadraticCurveTo(76, 12, 94, 16);
+  ctx.quadraticCurveTo(108, 18, 116, 14);
+  ctx.quadraticCurveTo(112, 27, 94, 27);
+  ctx.quadraticCurveTo(72, 25, 56, 15);
+  ctx.closePath();
+  ctx.fill();
+
+  // needle fangs as [base x, base y, tip x, tip y]
+  ctx.fillStyle = '#F4F7F2';
+  for (const [x0, y0, x1, y1] of [[110, -3, 108, 12], [101, -2, 100, 11], [93, -1, 93, 7], [85, 0, 85, 6], [112, 16, 106, -13], [102, 17, 98, -1], [94, 16, 91, 3], [86, 15, 85, 6], [79, 13, 79, 6]]) {
+    poly([[x0 - 2.4, y0], [x1, y1], [x0 + 2.4, y0]]);
+    ctx.fill();
+  }
+
+  // gill line and eye
+  ctx.strokeStyle = scales;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(60, -17);
+  ctx.quadraticCurveTo(48, -2, 58, 13);
+  ctx.stroke();
+  ctx.fillStyle = '#F1F4E8';
+  ctx.beginPath();
+  ctx.arc(84, -12, 7, 0, Math.PI * 2);
+  ctx.fill();
+
+  // side fin
+  ctx.save();
+  ctx.translate(48, 10);
+  ctx.rotate(REDUCED_MOTION ? 0 : Math.sin(c.phase * 4) * 0.12);
+  fin([[0, 0], [-24, 8], [-18, 19], [-6, 8]], [[-2, 1, -20, 10], [-3, 3, -17, 16]]);
+  ctx.restore();
 }
 
 /** Blue tang shapes are in the reference image's own pixels: the fish spans about x 184..796 around (490, 490), facing +x. */

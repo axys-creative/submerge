@@ -254,6 +254,7 @@ export interface Creature {
   facing: 1 | -1;
   /** Where a slow swimmer is heading, which only changes now and then. */
   heading: 1 | -1;
+  turnWait?: number;
   angle: number;
   homeY: number;
   minY: number;

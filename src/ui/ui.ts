@@ -10,6 +10,7 @@ import type { Action } from "../game/input";
 import { exportCode, importCode, loadSave, type Difficulty, type GearToggle, type SaveData, type SwitchMode } from "../game/save";
 import { playerCount, players, removePlayer, setPlayer, slot, switchPlayer, takeLanding } from "../game/players";
 import { avatarSvg, bindForm, formHtml, pickerHtml } from "./players";
+import { liquidTitle } from "./liquidTitle";
 import { CELL } from "../game/explored";
 import {
   DEPTH_HOLD_DRAIN,
@@ -26,7 +27,7 @@ import {
   RADIO,
   STATS,
   UPGRADES,
-  UPGRADE_ORDER,
+  STARTS_EMPTY, UPGRADE_ORDER,
   WEIGHTS,
   stockAt,
   type GearId,
@@ -1649,7 +1650,7 @@ export class UI {
       "title",
       `<div class="title-screen">
         <div class="title-brand">
-          <h1 class="logo" aria-label="Submerge">${[..."Submerge"].map((c, i) => `<span aria-hidden="true" style="--i:${i}">${c}</span>`).join("")}</h1>
+          <h1 class="logo">Submerge</h1>
           <img class="title-credit" src="${LOGO}" alt="Axys Creative" />
         </div>
         <p class="tagline">Dive for treasure. Dodge the sharks. Upgrade your sub.</p>
@@ -1683,6 +1684,7 @@ export class UI {
       </div>`,
       "title-overlay",
     );
+    liquidTitle($(this.modal, ".logo"), !this.introPlayed);
     if (!this.introPlayed) {
       this.introPlayed = true;
       const screen = $(this.modal, ".title-screen");
@@ -1903,7 +1905,7 @@ export class UI {
       const lvl = g.owned[id];
       const worn = g.save.skin === "ulysses" || g.isShark ? lvl : g.up[id];
       const text = (i: number) => `${def.levels[i].name} · ${def.levels[i].effect}`;
-      const stepDown = id === "hull" || id === "light" || id === "sonar";
+      const stepDown = STARTS_EMPTY.includes(id);
       const pips = def.levels
         .map((_, i) => {
           if (stepDown && i === 0) return "";
@@ -2468,25 +2470,27 @@ export class UI {
     $(this.modal, "#shop-upgrades").innerHTML =
       (gift && !this.giftIntro ? this.giftCard(gift) : "") +
       UPGRADE_ORDER.filter(
-        (id) => stockAt(id, g.save.stock[id], g.save.zone, this.shopIsland).stocked,
+        (id) =>
+          stockAt(id, g.save.stock[id], g.save.zone, this.shopIsland).stocked &&
+          !UPGRADES[id].levels[g.owned[id] + 1]?.found,
       )
         .map((id) => {
           const def = UPGRADES[id];
           const lvl = g.owned[id];
           const now = def.levels[lvl];
           const next = def.levels[lvl + 1];
-          const pips = def.levels.map((_, i) => `<i class="${i <= lvl ? "on" : ""}"></i>`).join("");
+          const pips = def.levels
+            .map((_, i) => (i === 0 && STARTS_EMPTY.includes(id) ? "" : `<i class="${i <= lvl ? "on" : ""}"></i>`))
+            .join("");
           const stock = stockAt(id, g.save.stock[id], g.save.zone, this.shopIsland);
-          const soldOut = !!next && (!!next.found || stock.open < 0);
-          const action = next?.found
-            ? `<span class="muted">${esc(next.found)}</span>`
-            : soldOut
+          const soldOut = !!next && stock.open < 0;
+          const action = soldOut
             ? `<button class="btn small" disabled>Buy ${money(next.cost)}</button> <span class="muted">Sold out here</span>`
             : next
               ? `<button class="btn small" data-act="buy" data-id="${id}" ${g.save.money < next.cost ? "disabled" : ""}>Buy ${money(next.cost)}</button> <span class="muted">${stock.left} in stock here</span>`
               : `<span class="maxed-tag">Maxed out</span>`;
           return `<div class="upg ${next ? "" : "maxed"}${!next || soldOut ? " sold" : ""}" data-id="${id}" tabindex="-1">
-        ${(soldOut && !next?.found) || !next ? `<span class="sold-banner">Sold out</span>` : ""}
+        ${soldOut || !next ? `<span class="sold-banner">Sold out</span>` : ""}
         <div class="upg-head"><h3>${def.title}</h3><div class="pips">${pips}</div></div>
         ${next ? `<p class="upg-next"><b>${esc(next.name)}</b> · ${esc(next.gain ?? next.effect)}</p>` : `<p class="upg-next">${esc(def.blurb)}</p>`}
         <p class="upg-now">Current: ${esc(now.name)} · ${esc(now.effect)}</p>

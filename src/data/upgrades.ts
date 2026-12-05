@@ -18,8 +18,8 @@ export interface UpgradeLevel {
   gain?: string;
   /** What this level costs in battery, shown as a badge in the shop. */
   drain?: string;
-  /** Where this level is found instead of bought; the shop shows it in place of the Buy button. */
-  found?: string;
+  /** Found in the world, not bought; shops hide the upgrade while this is the next level. */
+  found?: boolean;
 }
 
 /** One unit of stock: one of the named shops can sell this upgrade once, whichever level the player is up to. A slot naming two shops is a fork in the route. */
@@ -54,6 +54,9 @@ const PIER = "Trench Pier";
 
 const slotHere = (slot: StockSlot, zone: number, island: string) =>
   slot.zones.includes(zone) && [slot.shop].flat().includes(island);
+
+/** Upgrades whose level 0 is having none, so it gets no level light. */
+export const STARTS_EMPTY: UpgradeId[] = ["hull", "light", "sonar"];
 
 /** Whether a shop stocks the upgrade at all, and which unused slot a purchase there would use (-1 when sold out). */
 export function stockAt(id: UpgradeId, used: number[], zone: number, island: string) {
@@ -181,7 +184,7 @@ export const UPGRADES: Record<UpgradeId, UpgradeDef> = {
       {
         name: "Fusion Core",
         cost: 0,
-        found: "Aboard the research vessel past the ice shelf",
+        found: true,
         effect: `${times(STATS.battery[4] / STATS.battery[0])} range (${meters(STATS.battery[4])} m)`,
       },
     ],
@@ -366,7 +369,7 @@ export const GEAR = {
     blurb: `Filters out the carbon dioxide that makes stale air toxic, so your tank lasts about ${Math.round((1 / SCRUBBER_DRAIN - 1) * 100)}% longer. They run on the battery, and stop when it is empty.`,
   },
   electrolysis: {
-    name: "Electrolysis Unit",
+    name: "RO Electrolysis Unit",
     cost: 6000,
     /** Battery spent per second to make air. */
     drain: ELECTROLYSIS_BATTERY,
@@ -374,6 +377,6 @@ export const GEAR = {
     rate: 6,
     batteryNote: `Uses ${perMinute(ELECTROLYSIS_BATTERY)}`,
     blurb:
-      "Splits seawater into fresh oxygen, so you never run out of air below the surface. It runs on the battery: when the battery is empty, you are back to your tank.",
+      "Turns seawater into fresh water, then splits it into oxygen, so you never run out of air below the surface. It runs on the battery: when the battery is empty, you are back to your tank.",
   },
 };

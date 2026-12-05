@@ -10,7 +10,7 @@ import { buoyLabel, routesFrom, PORTALS } from '../data/routes';
 import { ULYSSES_DOME, ULYSSES_LIGHT_RGB, ULYSSES_GLOW_X, ULYSSES_GLOW_R, drawUlyssesLamps, drawUlyssesCage, clipOutUlyssesFront } from '../art/ulysses';
 import { batteryLights, crumplePiece, drawSub, setSubShine, drawBumperPiece, pieceScale, drawWeight, glassGlow, drawGlassCracks, runningLights, sternStretch, anchorFor, lampFor, rearLampFor, challengerBoomTips, challengerViewport, CAPSULE_SIDE_VIEWPORT, COCKPIT, REAR_LAMP } from '../art/sub';
 import { drawIslandGulls } from '../art/gulls';
-import { propWake, SHIP_PROP_WAKE } from '../art/sub';
+import { noseTip, propWake, SHIP_PROP_WAKE } from '../art/sub';
 import { drawSharkTankBack, drawSharkTankFront } from '../art/hammerhead';
 import { drawBoostSwirl } from '../art/swirl';
 import { ULYSSES_SCALE } from '../art/ulysses';
@@ -1042,6 +1042,8 @@ export function renderScene(g: Game) {
       const dy = -fx * Math.sin(s.tilt) + -s.vy * Math.cos(s.tilt);
       const turn = Math.atan2(kv * (dy / (sp || 1)), -(1 - kv) + kv * (dx / (sp || 1)));
       drawBoostSwirl(ctx, t, g.subSwirl, w.x * k, w.h, k, 0, turn - Math.PI, (kv * s.vy) / (sp || 1));
+      const upright = clamp((Math.abs(s.vy) / (sp || 1) - 0.85) / 0.12, 0, 1) * kv;
+      drawBoostSwirl(ctx, t, g.subSwirl * upright, noseTip(g.save.skin), w.h, k, 0, turn - Math.PI, 0, 1);
     }
     const lightA = Math.sin(sunAngle) > 0 ? sunAngle : sunAngle + Math.PI;
     const lightK = space ? 0 : clamp(Math.sin(lightA) * 4, 0, 1) * (lightA === sunAngle ? 1 : 0.5) * clear;
@@ -1356,6 +1358,8 @@ export function renderScene(g: Game) {
       const glow = lureGlow(c);
       const l = anglerLure(c);
       if (glow > 0) lights.push({ x: l.x, y: l.y, r: 22 * anglerRelSize(c.tint) * (0.4 + 0.6 * glow), a: glow });
+    } else if (c.kind === 'viperfish') {
+      lights.push({ x: c.x, y: c.y, r: 40, a: 0.6 });
     } else if (c.kind === 'jelly') {
       lights.push({ x: c.x, y: c.y, r: 50 });
     } else if (c.kind === 'moonjelly') {
@@ -1536,7 +1540,7 @@ export function renderScene(g: Game) {
   }
   for (const b of g.blips) {
     const a = Math.min(1, b.life / 0.6);
-    const color = b.danger ? '255,90,95' : b.shape ? '150,245,170' : b.trash ? '150,190,215' : '255,211,77';
+    const color = b.danger ? '255,90,95' : b.shape || b.animal ? '150,245,170' : b.trash ? '150,190,215' : '255,211,77';
     if (b.weight !== undefined) {
       const open = 1 - lightCover(lights, b.x, b.y);
       if (open <= 0.02) continue;

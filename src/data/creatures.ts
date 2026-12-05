@@ -4,6 +4,7 @@ export type CreatureKind =
   | "fish"
   | "bluetang"
   | "clownfish"
+  | "viperfish"
   | "jelly"
   | "moonjelly"
   | "shark"
@@ -51,15 +52,15 @@ export const JELLY_SCALE = 0.5;
 /** Which of `n` color shades a creature wears, independent of its size, which also comes from the tint. */
 export const shadeOf = (tint: number, n: number) => Math.floor(tint * 997) % n;
 /** How many shades each kind comes in; its drawing lists that many colors. */
-export const SHADE_COUNT = { bluetang: 3, clownfish: 3 };
+export const SHADE_COUNT = { bluetang: 3, clownfish: 3, viperfish: 2 };
 /** A tint that gives size `size` (0 to 2) in shade `shade` of `n`. */
 export const tintFor = (size: number, shade: number, n: number) => {
   let m = Math.ceil((size * 997) / 3);
   while (m % n !== shade) m++;
   return (m + 0.5) / 997;
 };
-/** Crab image pixels to world px, in three sizes: the largest is about 46 px across the legs. */
-const CRAB_SCALES = [0.4, 0.6, 0.8];
+/** Crab image pixels to world px, in three sizes: the largest is about 35 px across the legs. */
+const CRAB_SCALES = [0.4, 0.5, 0.6];
 export const crabScale = (tint: number) => 0.07 * CRAB_SCALES[Math.floor(tint * 3) % 3];
 /** Left-side crab legs, top to bottom, as image points where each joins the shell and where it ends. */
 export const CRAB_LEGS: { root: [number, number]; tip: [number, number] }[] = [
@@ -88,15 +89,18 @@ export interface Walker {
   half: number;
   steep: number;
 }
-/** Spider crab sizes: the largest is about 135 px across. */
-const SPIDER_CRAB_SCALES = [0.5, 0.65, 0.8];
+/** Spider crab sizes: the largest is about 85 px across. */
+const SPIDER_CRAB_SCALES = [0.3125, 0.40625, 0.5];
 export const WALKERS: Partial<Record<CreatureKind, Walker>> = {
   crab: { scale: crabScale, center: [490, 520], ground: 528, feet: [...CRAB_LEGS.map((l) => l.tip[0]), ...CRAB_LEGS.map((l) => 980 - l.tip[0])], maxDrop: 70, walk: 26, scuttle: 70, notice: 170, flee: 85, half: 25, steep: 0.9 },
   // slower and more wary of steep ground than the little crab
-  spidercrab: { scale: (tint) => 0.29 * SPIDER_CRAB_SCALES[Math.floor(tint * 3) % 3], center: [321, 150], ground: 310, feet: [44, 50, 82, 130, 186, 515, 580, 557, 518, 488], maxDrop: 110, walk: 11, scuttle: 32, notice: 220, flee: 120, half: 45, steep: 0.65 },
+  spidercrab: { scale: (tint) => 0.29 * SPIDER_CRAB_SCALES[Math.floor(tint * 3) % 3], center: [321, 150], ground: 310, feet: [44, 50, 82, 130, 186, 515, 580, 557, 518, 488], maxDrop: 110, walk: 11, scuttle: 32, notice: 220, flee: 120, half: 28, steep: 0.65 },
 };
 /** Narwhal image pixels to world px: about 205 px of body and 275 with the tusk. */
 export const NARWHAL_SCALE = 0.3;
+/** Viperfish drawing units to world px, in three sizes: the largest is about 90 px long. */
+const VIPERFISH_SCALES = [0.3, 0.35, 0.4];
+export const viperfishScale = (tint: number) => VIPERFISH_SCALES[Math.floor(tint * 3) % 3];
 const REEF_FISH_SCALES = [0.9, 1, 1.1];
 export const reefFishScale = (tint: number) => REEF_FISH_SCALES[Math.floor(tint * 3) % 3];
 /** Kinds whose schools stay together. */
@@ -159,6 +163,7 @@ export const CREATURES: Record<CreatureKind, CreatureDef> = {
   fish: { name: "Fish", radius: 10, harmful: false },
   bluetang: { name: "Blue Tang", radius: 8.4, harmful: false },
   clownfish: { name: "Clownfish", radius: 7.2, harmful: false },
+  viperfish: { name: "Viperfish", radius: 12, harmful: false },
   jelly: { name: "Jellyfish", radius: 16 * JELLY_SCALE, harmful: false },
   moonjelly: { name: "Moon Jelly", radius: 18 * MOON_JELLY_MAX, harmful: false },
   shark: { name: "Great White Shark", radius: 30 * SHARK_SCALE * GREAT_WHITE_MAX, harmful: true },
@@ -188,8 +193,8 @@ export const CREATURES: Record<CreatureKind, CreatureDef> = {
     ).map(([dx, r]): [number, number] => [dx * ORCA_SCALE, r * ORCA_SCALE]),
   },
   narwhal: { name: "Narwhal", radius: 36, harmful: false },
-  crab: { name: "Crab", radius: 16, harmful: false },
-  spidercrab: { name: "Spider Crab", radius: 24, harmful: false },
+  crab: { name: "Crab", radius: 12, harmful: false },
+  spidercrab: { name: "Spider Crab", radius: 15, harmful: false },
   orcacalf: { name: "Orca Calf", radius: 44 * ORCA_CALF_SCALE, harmful: false },
   whale: {
     name: "Sperm Whale",
@@ -224,6 +229,7 @@ export const CREATURE_EXTENT: Record<CreatureKind, number> = {
   fish: 36,
   bluetang: 21,
   clownfish: 19,
+  viperfish: 55,
   jelly: 70 * JELLY_SCALE,
   moonjelly: 110 * MOON_JELLY_MAX,
   shark: 110 * SHARK_LENGTH * SHARK_SCALE * GREAT_WHITE_MAX,
@@ -233,8 +239,8 @@ export const CREATURE_EXTENT: Record<CreatureKind, number> = {
   orca: 215 * ORCA_SCALE,
   orcacalf: 215 * ORCA_CALF_SCALE,
   narwhal: 465 * NARWHAL_SCALE,
-  crab: 29,
-  spidercrab: 76,
+  crab: 22,
+  spidercrab: 48,
   whale: 270 * WHALE_SCALE,
   whitewhale: 270 * WHITE_WHALE_SCALE,
   stingray: 130 * STINGRAY_SCALE,

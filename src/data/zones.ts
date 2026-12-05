@@ -146,15 +146,16 @@ const smooth = (x: number, from: number, to: number) => {
   return u * u * (3 - 2 * u);
 };
 
-/** Abyssal Plains is 54300 px wide, its features in the first 44100 and plain plateau east of them: one big mountain (1500 m) with two peaks, one about 100 m down under the first island and a lower one about 180 m down between the islands, and the cave on its east side, a wide flat plain about 3800 m deep with the Titanic, then two bumpy trenches in the east (about 4400 m and 4900 m, the portal stone in the deeper), then a steep rise to a flat plateau 2320 m down at the far east end, where the oil rig drills. */
+/** Abyssal Plains is 54300 px wide, its features in the first 44100 and plain plateau east of them: one big mountain (1500 m) with two peaks, one about 100 m down under the first island and a lower one about 180 m down between the islands, and the cave on its east side, a wide flat plain about 3800 m deep with the Titanic, then two bumpy trenches in the east (about 4400 m and 4900 m, the portal stone in the deeper), then a steep rise to a flat plateau 2320 m down at the far east end, where the oil rig drills. West of the mountain is a flat shelf 1150 m down. */
 const ABYSSAL_PLATEAU = 2320;
 const ABYSSAL_FLOOR = Array.from({ length: 182 }, (_, k) => {
   const x = k * 300;
   const i = k;
   const shelf = smooth(x, 11500, 15000);
-  const peak1 = 1 - smooth(Math.abs(x - 1000), 300, 1500);
-  const peak2 = 1 - smooth(Math.abs(x - 2700), 300, 1500);
-  const lift = Math.max(peak1 * 1400, peak2 * 1320);
+  const peak1 = 1 - smooth(Math.abs(x - 2400), 300, 1500);
+  const peak2 = 1 - smooth(Math.abs(x - 4100), 300, 1500);
+  const westShelf = x < 2400 ? 350 : 0;
+  const lift = Math.max(peak1 * 1400, peak2 * 1320, westShelf);
   const trench1 = smooth(x, 30500, 32000) * (1 - smooth(x, 33500, 34800));
   const trench2 = smooth(x, 35400, 36800) * (1 - 0.6 * smooth(x, 38500, 39600));
   const amp = 5 + 30 * (1 - shelf) + 32 * smooth(x, 29500, 31000);
@@ -492,6 +493,7 @@ export const ZONES: ZoneDef[] = [
       { kind: 'squid', count: 9, minDepth: 220, maxDepth: 700 },
       { kind: 'manta', count: 3, minDepth: 80, maxDepth: 500 },
       { kind: 'angler', count: 4, minDepth: 400, maxDepth: 700 },
+      { kind: 'viperfish', count: 8, minDepth: 250, maxDepth: 700 },
       { kind: 'whaleshark', count: 2, minDepth: 30, maxDepth: 300 },
       { kind: 'bluewhale', count: 3, minDepth: 25, maxDepth: 300 },
       { kind: 'giant', count: 1, minDepth: 450, maxDepth: 700 },
@@ -562,6 +564,7 @@ export const ZONES: ZoneDef[] = [
       { kind: 'moonjelly', count: 9, minDepth: 300, maxDepth: 1300 },
       { kind: 'squid', count: 5, minDepth: 500, maxDepth: 1300 },
       { kind: 'angler', count: 12, minDepth: 1000, maxDepth: 3700 },
+      { kind: 'viperfish', count: 12, minDepth: 600, maxDepth: 2500 },
       { kind: 'whale', count: 3, minDepth: 400, maxDepth: 1100 },
       { kind: 'whitewhale', count: 1, minDepth: 400, maxDepth: 1100 },
       { kind: 'shark', count: 3, minDepth: 40, maxDepth: 400 },
@@ -573,8 +576,8 @@ export const ZONES: ZoneDef[] = [
       { kind: 'bigfin', count: 3, minDepth: 1050, maxDepth: 1300 },
     ],
     islands: [
-      { x: 850, name: 'Palm Atoll', gear: ['electrolysis'] },
-      { x: 4500, name: 'Trench Pier', weights: true },
+      { x: 2250, name: 'Palm Atoll', gear: ['electrolysis'] },
+      { x: 5900, name: 'Trench Pier', weights: true },
     ],
     wrecks: [{ x: 20000, kind: 'titanic' }],
     rig: { x: 47100, near: 2600, zoom: 0.31 },

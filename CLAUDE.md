@@ -25,10 +25,10 @@ Each upgrade has `stock` slots in `src/data/upgrades.ts`, one per purchasable le
 | 3 Kelp Canyons | Driftwood Dock | Plating, Sonar, CO₂ Scrubbers |
 | 3 Kelp Canyons | Lantern Isle | Tank, Bumpers, Spotlight |
 | 4 Midnight Trench | Last Light Atoll | Tank, Spotlight, Sonar, Propeller |
-| 5 Abyssal Plains | Palm Atoll | Battery, Sonar, Electrolysis Unit |
+| 5 Abyssal Plains | Palm Atoll | Battery, Sonar, RO Electrolysis Unit |
 | 5 Abyssal Plains | Trench Pier | Plating, Bumpers, dive weights |
 
-Abyssal Plains is 54,300 px wide (the minimap scrolls), the last 10,200 being bare plateau east of the rig (`layoutWidth` keeps loot, scenery, trash and animals spread over the first 44,100, so use it for any later extension): a 1500 m mountain with a peak about 100 m down under Palm Atoll and a lower one about 180 m down between the two islands and the Trench Pocket cave on its east side, a wide flat plain about 3800 m deep with the Titanic wreck (`titanic`, x 20000), then two bumpy trenches in the east (about 4400 m and 4900 m), the portal stone on the floor of the deeper one, then a steep rise to a flat plateau 2320 m down (`ABYSSAL_PLATEAU`) at the far east end. The floor is `ABYSSAL_FLOOR` in `src/data/zones.ts`.
+Abyssal Plains is 54,300 px wide (the minimap scrolls), the last 10,200 being bare plateau east of the rig (`layoutWidth` keeps loot, scenery, trash and animals spread over the first 44,100, so use it for any later extension): a flat shelf 1150 m down at the far west edge, a 1500 m mountain with a peak about 100 m down under Palm Atoll and a lower one about 180 m down between the two islands and the Trench Pocket cave on its east side, a wide flat plain about 3800 m deep with the Titanic wreck (`titanic`, x 20000), then two bumpy trenches in the east (about 4400 m and 4900 m), the portal stone on the floor of the deeper one, then a steep rise to a flat plateau 2320 m down (`ABYSSAL_PLATEAU`) at the far east end. The floor is `ABYSSAL_FLOOR` in `src/data/zones.ts`.
 
 A floating oil rig (`rig` in `src/data/zones.ts`, drawn by `drawRig` in `src/art/rig.ts`) floats over the plateau at the far east end, x 47100 (the west anchors need to rest on the flat, not the slope). Underwater it is drawn in front of the parallax ridges and behind the sea floor. The platform is laid out in the units of a flat-art reference picture, 4.4 world px each (`S`), about 2300 px wide and 1760 px tall: three lattice legs the ship sails under, a red hull with white braces, a process level and a window block, then a flare tower, a lattice crane, scrubber towers, silos, tanks and pipework on top. The dusk shading mutes it at night, so `drawRigGlow` redraws the flare, windows, beacons and work lights over it. Underwater the legs go down to a pontoon about 25 m deep, with mooring lines to anchors on the plateau and a riser column to a wellhead. The riser has a rectangular guard frame down its first 500 m and a lamp every 50 m down to 750 m (`RIG_LAMPS`, which also light the dark water). It is scenery only, with no collision. The sonar outlines its underwater structure (`strokeRigOutline`, drawn in `SonarOutline`), and one of the zone's bigfin squid always spawns 25 to 70 m to one side of the riser.
 
@@ -42,13 +42,17 @@ The docked camera pulls back for the ice shelf (`polar.shipZoom`) and the oil ri
 
 ## Fusion Core battery
 
-The fifth battery level is not sold: Battery has 3 shop slots (Gull Rock, Pearl Atoll, Palm Atoll) for levels 1 to 3, and Fusion Core (level 4, `found` in `src/data/upgrades.ts`, shown in place of the Buy button) is given by docking on the research vessel in Frozen Expanse. The vessel (`polar.vessel` in `src/data/zones.ts`, `drawVessel` in `src/art/vessel.ts`) is moored east of the ice shelf's far wall, so the player has to dive under the shelf to reach it. Floating up to its crane runs a short hook-and-hoist stop (`checkVessel` and `tickVessel` in `src/game/game.ts`) that recharges the sub and sets `save.upgrades.battery` to 4 whatever the player owned before; later stops only recharge. The sub never enters docked mode there, and the player's own ship stays west of the shelf.
+The fifth battery level is not sold: Battery has 3 shop slots (Gull Rock, Pearl Atoll, Palm Atoll) for levels 1 to 3. Shops never mention Fusion Core: once level 3 is owned, they drop the Battery card until it has been found. Fusion Core (level 4, `found` in `src/data/upgrades.ts`) is given by docking on the research vessel in Frozen Expanse. The vessel (`polar.vessel` in `src/data/zones.ts`, `drawVessel` in `src/art/vessel.ts`) is moored east of the ice shelf's far wall, so the player has to dive under the shelf to reach it. Floating up to its crane runs a short hook-and-hoist stop (`checkVessel` and `tickVessel` in `src/game/game.ts`) that recharges the sub and sets `save.upgrades.battery` to 4 whatever the player owned before; later stops only recharge. The sub never enters docked mode there, and the player's own ship stays west of the shelf.
 
 The vessel starts frozen in: `VESSEL_ICE` (`src/data/zones.ts`) are chunks around its hull that the claw breaks loose (`updateClaw`, `freeIce`); freed ones are in `save.vesselIce`, and with all of them gone the vessel thanks the player and the hook-and-hoist docking works, with a "NEW BATTERY UNLOCKED" card on the first one. Before that the vessel calls "Help, we're stuck!" every 3.5 s while on screen. While the ship sails across the zone (`tickDistress`) it remarks on the ice, then once near the shelf gets a distress call from the right edge of the screen with radio static, answered by the player, every 16 s while docked until the vessel is freed. Bubbles from other speakers use `from` on `Game.speech`. After the rescue there are no calls; the vessel just greets the sub ("Ahoy there!") on each approach and stays as a recharge stop.
 
 ## Rare loot
 
 Diamonds lie on the sea floor of Midnight Trench, Abyssal Plains and Frozen Expanse, two in each (`floorLoot` in `src/data/zones.ts`). Midnight Trench and Abyssal Plains also have `caveIdol`: each game, each zone has a 50% chance (`CAVE_IDOL_CHANCE` in `src/game/world.ts`) of a Sunken Idol in one of its cave chambers.
+
+## Turning
+
+A swimming animal can't flip the way it faces more than once every 2 seconds (`TURN_COOLDOWN` in `src/game/creatures.ts`), and doesn't drift backwards while it waits. Lunges and dead animals are exempt. One that hits a steep wall reverses its heading as well as its facing, so it swims away.
 
 ## Reef fish
 
@@ -57,6 +61,14 @@ Diamonds lie on the sea floor of Midnight Trench, Abyssal Plains and Frozen Expa
 ## Narwhal
 
 `narwhal` is a harmless whale found only in Frozen Expanse, in pods of 2 or 3, traced from a flat-art reference (`narwhal` in `src/art/creatures.ts`). As a mammal its flukes beat up and down. The sub says "A narwhal! Look at that tusk." on spotting one.
+
+## Viperfish
+
+`viperfish` is a harmless deep fish in Midnight Trench (250 to 700 m) and Abyssal Plains (600 to 2500 m), drawn after two flat-art references (`viperfish` in `src/art/creatures.ts`): a long wavy body, needle fangs, a lure ray swept back from the dorsal fin and glowing belly dots, in three sizes and two shades (slate teal and deep blue), both with solid white eyes. It cruises slowly and has a faint glow of its own. The sub says "A viperfish! Those are some fangs." on spotting one.
+
+## Stingray
+
+`stingray` is traced from a flat-art reference (`stingray` in `src/art/creatures.ts`), seen from above: a brown diamond disc with lighter wing margins, two creases, small pelvic fins and a long tapered tail, in three browns (the reference's, a sandier and a darker one). Its wing tips beat and its tail sways.
 
 ## Crabs
 
@@ -82,9 +94,17 @@ The Catalog section of the pause menu holds the Upgrades list and a Creatures li
 
 `depthCreaks` in `src/game/audio.ts` plays by meters left above the depth rating (`CREAK_MARKS`). The subtle `sound-depth-1` plays once 100 m above the depth meter's yellow band and once halfway down to it. The sharp `sound-depth-2` plays twice on entering the yellow band (`DEPTH_WARN_RANGE`) and once on crossing into the red. Nothing plays on the way up. The red creak plays again on each new entry after rising 5 m above the red; the others re-arm after rising 20 m above the first mark.
 
+## Sonar levels
+
+What a ping marks (`markSonarContacts` in `src/game/game.ts`): every level marks dangerous animals, treasure and trash, and outlines rock in dark water. Level 2 adds wrecks, bones, the lost sub, dropped dive weights and harmless animals (green dots). Level 3 draws animals as their shapes.
+
 ## Dive camera zoom
 
 Zones 3 to 5 and Frozen Expanse have a slight `baseZoom` (0.95, 0.92, 0.9, 0.9) that multiplies the rest; the others have none (the Catalog test zone has its own 0.7). Diving is at that zoom until the sonar is on (auto, on, or any mode that has it running), then it eases out to `STATS.sonarZoom` for the sonar level, and switching it off zooms back in. The lit spotlight zooms out a little too (`STATS.lampZoom`); it doesn't stack, the wider of the two wins. Inside a headland cave while zoomed out, it comes `STATS.caveZoomPull` of the way back toward 1 (`diveZoomBase` in `src/game/game.ts`). The Abyss cavern, boost and fast-test zooms still override.
+
+## Title screen water
+
+The Submerge title is drawn into a texture and rippled by a small WebGL shader (`src/ui/liquidTitle.ts`, after Blotter.js's LiquidDistortMaterial, no library). `RIPPLE` is the resting strength; `SURGE` and `SETTLE` are the stronger wobble as it first appears. With reduced motion or no WebGL the plain CSS heading shows instead.
 
 ## Design guidelines
 
