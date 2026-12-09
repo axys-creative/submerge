@@ -1,6 +1,6 @@
 import { canWriteSlot, slot, slotKey } from './players';
 import { GEAR, TRASH_GIFTS, UPGRADES, UPGRADE_ORDER, type Loadout, type UpgradeId } from '../data/upgrades';
-import { SKINS, type SkinId } from '../data/skins';
+import { SKINS, HIDDEN_SKINS, type SkinId } from '../data/skins';
 import { ITEM_KINDS, type ItemKind } from '../data/items';
 import { ZONES, VESSEL_ICE } from '../data/zones';
 import { BESTIARY } from '../data/bestiary';
@@ -8,8 +8,6 @@ import type { CreatureKind } from '../data/creatures';
 import { PORTALS } from '../data/routes';
 import { START_DAY } from '../render/daylight';
 import type { Salvage } from './world';
-
-export type Regrow = Partial<Record<'seaweed' | 'shell', number>>;
 
 export type SwitchMode = 'off' | 'on' | 'auto';
 
@@ -37,10 +35,6 @@ export interface SaveData {
   /** Total game days played, which the weather follows. */
   days: number;
   cargo: Partial<Record<ItemKind, number>>;
-  /** Seaweed and shells picked up per zone and not sold yet. */
-  regrowHeld: Record<number, Regrow>;
-  /** Seaweed and shells sold per zone that are still to grow back there. */
-  regrowDue: Record<number, Regrow>;
   /** Whether the one-time dive weights have been bought. */
   weights: boolean;
   /** The spotlight and sonar switches: auto turns each on once the water is dark enough. */
@@ -55,8 +49,6 @@ export interface SaveData {
   trash: Record<number, number[]>;
   /** Loot slots already taken per zone index (cave loot, floor items and chests); nothing restocks. */
   caveLoot: Record<number, number[]>;
-  /** The dive count when each zone was last sailed away from. */
-  leftAt: Record<number, number>;
   /** Per-zone seed that lays out the same loot every visit. */
   lootSeed: Record<number, number>;
   /** Cargo lost in the last wreck, waiting where the sub sank. */
@@ -69,6 +61,8 @@ export interface SaveData {
   monsterWoke: boolean;
   /** Zones the player has sailed or portaled into. */
   visited: number[];
+  /** Names of the island shops the player has entered. */
+  shopsVisited: string[];
   /** Earned achievement ids, such as 'trash-0'. */
   achievements: string[];
   /** Animals seen so far, in the order they were first spotted. */
@@ -127,14 +121,12 @@ export function newSave(): SaveData {
     explored: {},
     trash: {},
     caveLoot: {},
-    leftAt: {},
-    regrowHeld: {},
-    regrowDue: {},
     lootSeed: {},
     salvage: null,
     portal: false,
     vesselIce: [],
     visited: [0],
+    shopsVisited: [],
     monsterWoke: false,
     achievements: [],
     seen: [],
@@ -170,7 +162,7 @@ export function sanitize(raw: any): SaveData | null {
       ? [...new Set<number>(used.map((n: unknown) => Math.floor(num(n, -1, slots, -1))).filter((n: number) => n >= 0 && n < slots))]
       : Array.from({ length: Math.min(s.upgrades[id], slots) }, (_, i) => i);
   }
-  if (typeof raw.skin === 'string' && Object.hasOwn(SKINS, raw.skin)) s.skin = raw.skin as SkinId;
+  if (typeof raw.skin === 'string' && Object.hasOwn(SKINS, raw.skin) && !HIDDEN_SKINS.includes(raw.skin)) s.skin = raw.skin as SkinId;
   if (Array.isArray(raw.skins)) s.skins = [...new Set<SkinId>(['standard', ...raw.skins.filter((k: unknown): k is SkinId => typeof k === 'string' && Object.hasOwn(SKINS, k))])];
   if (!s.skins.includes(s.skin)) s.skins.push(s.skin);
   s.zone = Math.floor(num(raw.zone, 0, ZONES.length - 1, 0));
@@ -200,17 +192,6 @@ export function sanitize(raw: any): SaveData | null {
     if (Array.isArray(t)) s.caveLoot[z] = [...new Set(t.map((n: unknown) => Math.floor(num(n, 0, 999, -1))).filter((n: number) => n >= 0))].slice(0, 1000);
   }
   for (let z = 0; z < ZONES.length; z++) {
-    const n = raw.leftAt?.[z];
-    if (typeof n === 'number' && Number.isFinite(n)) s.leftAt[z] = Math.max(0, Math.floor(n));
-  }
-  for (const key of ['regrowHeld', 'regrowDue'] as const) {
-    for (let z = 0; z < ZONES.length; z++) {
-      const r = raw[key]?.[z];
-      if (!r || typeof r !== 'object') continue;
-      s[key][z] = { seaweed: Math.floor(num(r.seaweed, 0, 999, 0)), shell: Math.floor(num(r.shell, 0, 999, 0)) };
-    }
-  }
-  for (let z = 0; z < ZONES.length; z++) {
     const n = raw.lootSeed?.[z];
     if (typeof n === 'number' && Number.isFinite(n)) s.lootSeed[z] = Math.floor(n) >>> 0;
   }
@@ -227,9 +208,10 @@ export function sanitize(raw: any): SaveData | null {
   if (Array.isArray(raw.vesselIce)) s.vesselIce = [...new Set<number>(raw.vesselIce.map((n: unknown) => Math.floor(num(n, 0, VESSEL_ICE.length - 1, -1))).filter((n: number) => n >= 0))];
   if (Array.isArray(raw.visited)) s.visited = [...new Set<number>([0, ...raw.visited.map((n: unknown) => Math.floor(num(n, 0, ZONES.length - 1, 0)))])];
   if (!s.visited.includes(s.zone)) s.visited.push(s.zone);
+  if (Array.isArray(raw.shopsVisited)) s.shopsVisited = [...new Set<string>(raw.shopsVisited.filter((n: unknown): n is string => typeof n === 'string'))];
   s.monsterWoke = raw.monsterWoke === true || (!Array.isArray(raw.visited) && PORTALS.some((p) => p.chase && p.zone === s.zone));
   if (Array.isArray(raw.achievements)) {
-    s.achievements = raw.achievements.filter((a: unknown) => typeof a === 'string' && (a === 'upgraded' || a === 'bestiary' || (/^trash-\d+$/.test(a) && Number(a.slice(6)) < ZONES.length)));
+    s.achievements = raw.achievements.filter((a: unknown) => typeof a === 'string' && (a === 'upgraded' || a === 'bestiary' || a === 'friends' || (/^trash-\d+$/.test(a) && Number(a.slice(6)) < ZONES.length)));
   }
   if (Array.isArray(raw.seen)) s.seen = [...new Set<CreatureKind>(raw.seen.filter((k: unknown): k is CreatureKind => BESTIARY.includes(k as CreatureKind)))];
   s.candleClaimed = Array.isArray(raw.candleClaimed)

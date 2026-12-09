@@ -1,4 +1,6 @@
 import { AVATAR_IDS, MAX_PLAYERS, NAME_MAX, players, type AvatarId, type Player } from "../game/players";
+import gearIcon from "../assets/icons/icon-gear.svg?raw";
+import trashIcon from "../assets/icons/icon-delete.svg?raw";
 import { esc } from "../util";
 
 const outline = (body: string) =>
@@ -42,10 +44,13 @@ export function pickerHtml(summaries: string[], canGoBack: boolean) {
   const cards = Array.from({ length: MAX_PLAYERS }, (_, i) => {
     const p = players[i];
     if (!p)
-      return `<div class="player-slot"><button class="player-card empty" data-pick="${i}"><span class="player-plus">+</span><b>New player</b></button><span class="title-link" aria-hidden="true">&nbsp;</span></div>`;
+      return `<div class="player-slot"><button class="player-card empty" data-pick="${i}"><span class="player-plus">+</span><b>New player</b></button><span class="slot-tools" aria-hidden="true"></span></div>`;
     return `<div class="player-slot">
       <button class="player-card" data-pick="${i}">${avatarSvg(p.avatar)}<b>${esc(p.name)}</b><small>${summaries[i]}</small></button>
-      <button class="title-link" data-edit="${i}" aria-label="Edit ${esc(p.name)}">Edit</button>
+      <div class="slot-tools">
+        <button class="title-icon small" data-edit="${i}" aria-label="Edit ${esc(p.name)}" title="Edit">${gearIcon}</button>
+        <button class="title-icon small danger" data-delete="${i}" aria-label="Delete ${esc(p.name)}" title="Delete">${trashIcon}</button>
+      </div>
     </div>`;
   });
   return `<div class="title-screen players-screen">
@@ -74,16 +79,17 @@ export function formHtml(player: Player | null, index: number) {
       <button class="btn" type="submit">${player ? "Save" : "Let's go"}</button>
       <button class="btn ghost" type="button" data-back>Back</button>
     </div>
-    ${
-      player
-        ? `<button class="hold-delete" type="button">Hold to delete player</button>
-           <div class="confirm" hidden>
-             <p>Delete ${esc(player.name)}? Their sub, money and upgrades will be gone for good.</p>
-             <div class="row"><button class="btn small danger" type="button" data-delete>Delete</button><button class="btn small ghost" type="button" data-keep>Keep</button></div>
-           </div>`
-        : ""
-    }
   </form>`;
+}
+
+export function deleteHtml(player: Player) {
+  return `<div class="card player-delete" role="alertdialog" aria-label="Delete ${esc(player.name)}">
+    <span class="delete-badge">${trashIcon}</span>
+    <h2>Delete ${esc(player.name)}?</h2>
+    <p>Their sub, money and upgrades will be gone for good.</p>
+    <button class="hold-delete" type="button" data-autofocus>Hold to delete</button>
+    <button class="btn ghost" type="button" data-back>Keep ${esc(player.name)}</button>
+  </div>`;
 }
 
 const HOLD_MS = 1500;
@@ -118,7 +124,7 @@ function onHold(button: HTMLElement, done: () => void) {
 export function bindForm(
   host: HTMLElement,
   index: number,
-  actions: { save: (player: Player) => void; back: () => void; remove: () => void },
+  actions: { save: (player: Player) => void; back: () => void },
 ) {
   const form = host.querySelector<HTMLFormElement>(".player-form")!;
   const name = form.querySelector<HTMLInputElement>("#player-name")!;
@@ -142,14 +148,10 @@ export function bindForm(
     const step = t.closest<HTMLElement>("[data-step]")?.dataset.step;
     if (step) scrollTo(first + Number(step));
     if (t.closest("[data-back]")) actions.back();
-    if (t.closest("[data-delete]")) actions.remove();
-    if (t.closest("[data-keep]")) form.querySelector<HTMLElement>(".confirm")!.hidden = true;
   };
-  const hold = form.querySelector<HTMLElement>(".hold-delete");
-  if (hold)
-    onHold(hold, () => {
-      const confirm = form.querySelector<HTMLElement>(".confirm")!;
-      confirm.hidden = false;
-      confirm.scrollIntoView({ block: "nearest" });
-    });
+}
+
+export function bindDelete(host: HTMLElement, actions: { remove: () => void; back: () => void }) {
+  onHold(host.querySelector<HTMLElement>(".hold-delete")!, actions.remove);
+  host.querySelector("[data-back]")!.addEventListener("click", actions.back);
 }

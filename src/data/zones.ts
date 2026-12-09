@@ -13,6 +13,8 @@ export interface CreatureSpawn {
   group?: [number, number];
   minDepth: number;
   maxDepth: number;
+  /** West and east limits in world px the animals spawn and stay between. */
+  range?: [number, number];
 }
 
 /** A tunnel through the land: a chain of [x in px, depth in m] points, or a single point for a round room. */
@@ -53,6 +55,9 @@ export interface CaveDef {
   abyss?: { from: number; to: number; zoom: number; lair: [number, number]; relic: [number, number]; bones: number };
 }
 
+/** Who runs a shop; an island without one has the ukulele player. */
+export type KeeperId = 'curls' | 'violet' | 'aloha' | 'mustache' | 'redcurls' | 'blonde' | 'blueshirt';
+
 export interface ZoneDef {
   name: string;
   /** Shown as question marks on maps and portals until the player has been there. */
@@ -67,6 +72,8 @@ export interface ZoneDef {
   width: number;
   /** Width the scenery, loot, trash and animals are spread over, when less than `width`. Set it when extending a zone eastward so what is there stays put. */
   layoutWidth?: number;
+  /** The sea builds from calm at `from` to choppy at `full`, in world px, and stays so eastward. */
+  chop?: { from: number; full: number };
   /** Sea floor depth in meters, spread evenly from the west edge to the east edge. */
   floor: number[];
   /** Scales the small waves in the sea floor; below 1 makes it flatter. */
@@ -96,8 +103,9 @@ export interface ZoneDef {
   trashAward?: string;
   creatures: CreatureSpawn[];
   /** What each shop sells is set by the stock slots in `src/data/upgrades.ts`. `gear` is the air gear sold only at this island, and `weights` means it also sells the dive weights. */
-  islands: { x: number; name: string; weights?: boolean; gear?: Exclude<GearId, 'candles'>[] }[];
-  wrecks: { x: number; kind: WreckKind }[];
+  islands: { x: number; name: string; keeper?: KeeperId; weights?: boolean; gear?: Exclude<GearId, 'candles'>[] }[];
+  /** `barrels` scatters that many rusted steel barrels around the wreck; they are scenery only. */
+  wrecks: { x: number; kind: WreckKind; barrels?: number }[];
   /** A floating oil rig centered on x, moored to the sea floor. While the ship is within `near` px of it the camera eases out to `zoom`. */
   rig?: { x: number; near: number; zoom: number };
   /** Vertical cave shafts cut into the sea floor; width in px, depth in meters. */
@@ -121,14 +129,14 @@ export interface ZoneDef {
   /** Coral clusters on the shallow sea floor. */
   coral?: number;
   rocks: number;
+  /** Broken planks scattered on the sea floor between x0 and x1, away from the wrecks. */
+  debris?: { x0: number; x1: number; count: number }[];
   /** Skeleton pieces (skulls, rib cages, bones, whole skeletons) scattered on the sea floor. */
   bones?: number;
   /** Seagrass patches laid out the same every time over stretches of flat sea floor; each keeps at most one tire. */
   meadows?: { x0: number; x1: number; kelp: number }[];
   /** Kelp forests: `count` kelp plants spread over x0 to x1; `giant` is the share that are tall giant kelp (default 0.7). */
   forests?: { x0: number; x1: number; count: number; giant?: number }[];
-  /** Rusted steel barrels lying on their sides across the sea floor. */
-  barrels?: number;
   /** Extra rocks, coral and kelp placed at random between x0 and x1. */
   beds?: { x0: number; x1: number; rocks?: number; coral?: number; kelp?: number }[];
 }
@@ -159,7 +167,8 @@ const ABYSSAL_FLOOR = Array.from({ length: 182 }, (_, k) => {
   const trench1 = smooth(x, 30500, 32000) * (1 - smooth(x, 33500, 34800));
   const trench2 = smooth(x, 35400, 36800) * (1 - 0.6 * smooth(x, 38500, 39600));
   const amp = 5 + 30 * (1 - shelf) + 32 * smooth(x, 29500, 31000);
-  const bumps = amp * (1 - Math.min(1, lift / 1400) * 0.8) * (0.6 * Math.sin(i * 1.9) + 0.5 * Math.sin(i * 3.1 + 1) + 0.4 * Math.sin(i * 5.3 + 2));
+  const yard = smooth(x, 6400, 7000) * (1 - smooth(x, 11000, 11500));
+  const bumps = amp * (1 - Math.min(1, lift / 1400) * 0.8) * (1 - 0.85 * yard) * (0.6 * Math.sin(i * 1.9) + 0.5 * Math.sin(i * 3.1 + 1) + 0.4 * Math.sin(i * 5.3 + 2));
   const base = 1500 + 2300 * shelf - lift + trench1 * 600 + trench2 * 1100;
   const plateau = smooth(x, 38400, 41200);
   return Math.round((base + bumps) * (1 - plateau) + (ABYSSAL_PLATEAU + bumps * 0.1) * plateau);
@@ -212,10 +221,12 @@ export const ZONES: ZoneDef[] = [
       { kind: 'stingray', count: 3, minDepth: 10, maxDepth: 80 },
       { kind: 'crab', count: 9, minDepth: 5, maxDepth: 3999 },
       { kind: 'turtle', count: 3, minDepth: 5, maxDepth: 80 },
+      { kind: 'bluetang', count: 3, minDepth: 8, maxDepth: 50 },
+      { kind: 'clownfish', count: 2, minDepth: 8, maxDepth: 40 },
     ],
     islands: [
       { x: 650, name: 'Coral Cove' },
-      { x: 6100, name: 'Gull Rock' },
+      { x: 6100, name: 'Gull Rock', keeper: 'curls' },
     ],
     wrecks: [{ x: 4400, kind: 'sloop' }],
     caves: [{
@@ -312,7 +323,7 @@ export const ZONES: ZoneDef[] = [
       { kind: 'crab', count: 10, minDepth: 5, maxDepth: 3999 },
       { kind: 'turtle', count: 3, minDepth: 8, maxDepth: 150 },
     ],
-    islands: [{ x: 5000, name: 'Pearl Atoll' }],
+    islands: [{ x: 5000, name: 'Pearl Atoll', keeper: 'violet' }],
     wrecks: [{ x: 2800, kind: 'sloop' }],
     caves: [
       {
@@ -403,7 +414,6 @@ export const ZONES: ZoneDef[] = [
     creatures: [
       { kind: 'fish', count: 10, minDepth: 5, maxDepth: 250 },
       { kind: 'crab', count: 12, minDepth: 5, maxDepth: 3999 },
-      { kind: 'spidercrab', count: 3, minDepth: 60, maxDepth: 600 },
       { kind: 'bluetang', count: 3, minDepth: 8, maxDepth: 90 },
       { kind: 'clownfish', count: 2, minDepth: 8, maxDepth: 60 },
       { kind: 'jelly', count: 3, minDepth: 40, maxDepth: 350 },
@@ -417,8 +427,8 @@ export const ZONES: ZoneDef[] = [
       { kind: 'whaleshark', count: 2, minDepth: 30, maxDepth: 300 },
     ],
     islands: [
-      { x: 1300, name: 'Driftwood Dock', gear: ['scrubbers'] },
-      { x: 7900, name: 'Lantern Isle' },
+      { x: 1300, name: 'Driftwood Dock', keeper: 'aloha', gear: ['scrubbers'] },
+      { x: 7900, name: 'Lantern Isle', keeper: 'redcurls' },
     ],
     caves: [{
       name: 'Cargo Hollow',
@@ -449,7 +459,7 @@ export const ZONES: ZoneDef[] = [
     }],
     wrecks: [
       { x: 3600, kind: 'containers' },
-      { x: 7900, kind: 'freighter' },
+      { x: 7900, kind: 'freighter', barrels: 5 },
       { x: 2200, kind: 'sloop' },
     ],
     kelp: 140,
@@ -460,7 +470,6 @@ export const ZONES: ZoneDef[] = [
     beds: [{ x0: 3050, x1: 4000, rocks: 16, coral: 3, kelp: 4 }],
     coral: 25,
     rocks: 60,
-    barrels: 10,
   },
   {
     name: 'Midnight Trench',
@@ -493,12 +502,12 @@ export const ZONES: ZoneDef[] = [
       { kind: 'squid', count: 9, minDepth: 220, maxDepth: 700 },
       { kind: 'manta', count: 3, minDepth: 80, maxDepth: 500 },
       { kind: 'angler', count: 4, minDepth: 400, maxDepth: 700 },
-      { kind: 'viperfish', count: 8, minDepth: 250, maxDepth: 700 },
+      { kind: 'viperfish', count: 8, minDepth: 200, maxDepth: 700 },
       { kind: 'whaleshark', count: 2, minDepth: 30, maxDepth: 300 },
       { kind: 'bluewhale', count: 3, minDepth: 25, maxDepth: 300 },
       { kind: 'giant', count: 1, minDepth: 450, maxDepth: 700 },
     ],
-    islands: [{ x: 1650, name: 'Last Light Atoll' }],
+    islands: [{ x: 1650, name: 'Last Light Atoll', keeper: 'blonde' }],
     wrecks: [
       { x: 5300, kind: 'galleon' },
     ],
@@ -545,6 +554,7 @@ export const ZONES: ZoneDef[] = [
     map: { x: 255, y: 110 },
     width: 54300,
     layoutWidth: 44100,
+    chop: { from: 25000, full: 34000 },
     floor: ABYSSAL_FLOOR,
     sky: ['#9FB8E6', '#E6EEFF'],
     water: ['#3E8FD0', '#0A1E4A'],
@@ -556,6 +566,7 @@ export const ZONES: ZoneDef[] = [
     caveIdol: true,
     creatures: [
       { kind: 'crab', count: 34, minDepth: 5, maxDepth: 3999 },
+      { kind: 'spidercrab', count: 4, minDepth: 60, maxDepth: 600 },
       { kind: 'fish', count: 9, minDepth: 20, maxDepth: 400 },
       { kind: 'bluetang', count: 6, minDepth: 20, maxDepth: 150 },
       { kind: 'clownfish', count: 4, minDepth: 20, maxDepth: 110 },
@@ -564,7 +575,7 @@ export const ZONES: ZoneDef[] = [
       { kind: 'moonjelly', count: 9, minDepth: 300, maxDepth: 1300 },
       { kind: 'squid', count: 5, minDepth: 500, maxDepth: 1300 },
       { kind: 'angler', count: 12, minDepth: 1000, maxDepth: 3700 },
-      { kind: 'viperfish', count: 12, minDepth: 600, maxDepth: 2500 },
+      { kind: 'viperfish', count: 12, minDepth: 200, maxDepth: 2600 },
       { kind: 'whale', count: 3, minDepth: 400, maxDepth: 1100 },
       { kind: 'whitewhale', count: 1, minDepth: 400, maxDepth: 1100 },
       { kind: 'shark', count: 3, minDepth: 40, maxDepth: 400 },
@@ -576,10 +587,18 @@ export const ZONES: ZoneDef[] = [
       { kind: 'bigfin', count: 3, minDepth: 1050, maxDepth: 1300 },
     ],
     islands: [
-      { x: 2250, name: 'Palm Atoll', gear: ['electrolysis'] },
-      { x: 5900, name: 'Trench Pier', weights: true },
+      { x: 2250, name: 'Palm Atoll', keeper: 'blueshirt', gear: ['electrolysis'] },
+      { x: 5900, name: 'Trench Pier', keeper: 'mustache', weights: true },
     ],
-    wrecks: [{ x: 20000, kind: 'titanic' }],
+    wrecks: [
+      { x: 20000, kind: 'titanic', barrels: 6 },
+      { x: 7050, kind: 'galleon', barrels: 2 },
+      { x: 8300, kind: 'sloop' },
+      { x: 9700, kind: 'sloop' },
+      { x: 10900, kind: 'galleon', barrels: 2 },
+    ],
+    debris: [{ x0: 7500, x1: 10400, count: 16 }],
+    vents: [{ x: 32700, half: 480, height: 120, flanks: 1 }, { x: 35100, half: 450, height: 110, flanks: 1 }, { x: 37300, half: 480, height: 130, flanks: 1 }],
     rig: { x: 47100, near: 2600, zoom: 0.31 },
     portalStone: { x: 37700 },
     caves: [{
@@ -594,9 +613,32 @@ export const ZONES: ZoneDef[] = [
         { pts: [[12250, 3095], [12250, 3150], [12050, 3190], [12050, 3240]], r: 190 },
         { pts: [[12050, 3245]], r: 270, loot: 1, kinds: ['giantpearl'] },
         { pts: [[11250, 3100], [11150, 3150], [10950, 3180]], r: 190 },
-        { pts: [[10950, 3185]], r: 260, loot: 1, kinds: ['gem'] },
+        { pts: [[10950, 3185]], r: 260, loot: 2, kinds: ['gem', 'diamond'] },
         { pts: [[12750, 3105], [12750, 3060], [12600, 3020], [12600, 2990]], r: 190 },
         { pts: [[12600, 2985]], r: 250 },
+      ],
+    }, {
+      name: 'Graveyard Loop',
+      stones: 30,
+      fixed: true,
+      x0: 0,
+      x1: 6700,
+      hill: { x: 6700, half: 0, ramp: 1, height: 0 },
+      passages: [
+        { pts: [[5330, 1195], [4800, 1215], [4300, 1190], [3800, 1230], [3350, 1205], [2800, 1250], [2300, 1220], [1800, 1270], [1300, 1330], [900, 1350], [600, 1380]], r: 190 },
+        { pts: [[600, 1380], [520, 1280], [450, 1145]], r: 190 },
+        { pts: [[600, 1380], [470, 1490], [560, 1600], [1100, 1670], [1900, 1700], [2700, 1670], [3500, 1710], [4300, 1680], [4900, 1660], [5500, 1630], [5950, 1580], [6350, 1495]], r: 190 },
+        { pts: [[3350, 1205], [3340, 1330], [3350, 1460]], r: 190 },
+        { pts: [[3350, 1500]], r: 450, hole: 150 },
+        { pts: [[3350, 1540], [3420, 1630], [3500, 1710]], r: 190 },
+        { pts: [[4300, 1190], [4350, 1390]], r: 95 },
+        { pts: [[4350, 1390]], r: 280, loot: 1, kinds: ['giantpearl'] },
+        { pts: [[1800, 1270], [1850, 1450]], r: 95 },
+        { pts: [[1850, 1450]], r: 260, loot: 1 },
+        { pts: [[1100, 1670], [950, 1860]], r: 95 },
+        { pts: [[950, 1860]], r: 270, loot: 1 },
+        { pts: [[2700, 1670], [2750, 1890]], r: 95 },
+        { pts: [[2750, 1890]], r: 300, loot: 2, kinds: ['gem'] },
       ],
     }],
     kelp: 0,
@@ -629,7 +671,7 @@ export const ZONES: ZoneDef[] = [
       { kind: 'orca', count: 4, minDepth: 90, maxDepth: 400 },
       { kind: 'orcacalf', count: 2, minDepth: 90, maxDepth: 400 },
       { kind: 'bluewhale', count: 2, minDepth: 25, maxDepth: 300 },
-      { kind: 'narwhal', count: 6, group: [2, 3], minDepth: 20, maxDepth: 200 },
+      { kind: 'narwhal', count: 1, group: [2, 2], minDepth: 20, maxDepth: 70, range: [26700, 28600] },
     ],
     islands: [],
     wrecks: [{ x: 3400, kind: 'galleon' }],

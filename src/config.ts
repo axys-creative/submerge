@@ -21,12 +21,12 @@ export const COCKPIT_MIN = 0.12;
 export const BREATH_TIME = 5;
 /** Fraction of the air tank at or below which surfacing gets a deep breath. */
 export const LOW_AIR = 0.2;
-/** Fraction of the oxygen tank left when an oxygen candle lights itself. */
-export const CANDLE_AIR = 0.05;
-/** Above this depth in meters a candle waits until the held breath is nearly out, so the player gets every chance to surface first. */
+/** Fraction of the oxygen tank left when an oxygen candle lights itself at CANDLE_MIN_DEPTH or deeper. */
+export const CANDLE_AIR = 0.15;
+/** Same, shallower than CANDLE_MIN_DEPTH, so the player gets more chance to surface first. */
+export const CANDLE_AIR_SHALLOW = 0.1;
+/** Depth in meters where a candle switches from the shallow to the deep trigger. */
 export const CANDLE_MIN_DEPTH = 100;
-/** Seconds of held breath left when a candle lights near the surface. */
-export const CANDLE_BREATH_LEFT = 0.5;
 /** Rays a sonar ping casts to find terrain. */
 export const SONAR_RAYS = 180;
 /** Treasure worth at least this much sets off the ship's detector when the ship passes within the range (px) of it. */
@@ -161,3 +161,7 @@ export const ORCA_LOSE_RANGE = 3500;
 
 /** Seconds into the radio call when the static moves from the sub over to the ship's side. */
 export const RADIO_FX_SWITCH = 4.4;
+
+/** How far the sub's arm reaches, and where it mounts on the sub. */
+export const CLAW_REACH = 50;
+export const CLAW_MOUNT = { x: 2, y: 24 };

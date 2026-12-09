@@ -11,13 +11,13 @@ import { DAY_SECONDS, NOON, START_DAY, daylight } from "../render/daylight";
 import { rainAt } from "../render/weather";
 import { AudioManager, distanceGain } from "./audio";
 import { allAchievementsEarned, fullyUpgraded, loadSave, newSave, writeSave, type GearToggle, type Difficulty, type SaveData, type SwitchMode } from "./save";
-import { GEAR, TRASH_GIFTS, STATS, UPGRADES, UPGRADE_ORDER, WEIGHTS, stockAt, type GearId, type Loadout, type UpgradeId } from "../data/upgrades";
+import { CLEANUP_BONUS, GEAR, TRASH_GIFTS, STATS, UPGRADES, UPGRADE_ORDER, WEIGHTS, stockAt, type GearId, type Loadout, type UpgradeId } from "../data/upgrades";
 import { ULYSSES_REACH, ULYSSES_TAIL, ULYSSES_WEIGHTS } from "../art/ulysses";
 import { weightMounts, WEIGHT_Y, GATE_THRUSTER_BUBBLES, challengerBase, challengerWeights } from "../art/sub";
 import { ITEMS, ITEM_KINDS, REGROW_KINDS, type ItemKind } from "../data/items";
 import { ZONES, VESSEL_ICE, type WreckKind } from "../data/zones";
 import { SKINS, SHARK_DEPTH_RATING, CAPSULE_DEATHS, ULYSSES_ZONE, ULYSSES_UNLOCKABLE, ULYSSES_DIVE_ZOOM, ULYSSES_DEPTH_RATING, CHALLENGER_DEPTH_RATING, type SkinId } from "../data/skins";
-import { CREATURES, CREATURE_EXTENT, ORCA_TILT, creatureRadius, whalePitch, type CreatureKind } from "../data/creatures";
+import { CREATURES, CREATURE_EXTENT, ORCA_TILT, creatureRadius, isReefFish, sonarDot, whalePitch, type CreatureKind, type SonarDot } from "../data/creatures";
 import { BESTIARY } from "../data/bestiary";
 import { SHARK_REST_Y } from "../art/hammerhead";
 import { leviathanSpine } from "../data/leviathan";
@@ -66,7 +66,7 @@ import {
   IMPLODE_MESSAGE,
   LOW_AIR,
   CANDLE_AIR,
-  CANDLE_BREATH_LEFT,
+  CANDLE_AIR_SHALLOW,
   CANDLE_MIN_DEPTH,
   FLICKER_TIME,
   LAMP_ON_DEPTH_DAY,
@@ -94,8 +94,10 @@ HOIST_RELEASE,
   TREASURE_DETECT_RANGE,
   VALUABLE_TREASURE,
   VIEW_AREA,
+  CLAW_REACH,
+  CLAW_MOUNT,
 } from "../config";
-import { clamp, damp, money, waveY, wrapBubble } from "../util";
+import { clamp, damp, money, swellY, waveY, wrapBubble } from "../util";
 import { Lighting } from "../render/lighting";
 import { FishVision, SonarOutline, SonarShape, type ShapeSprite } from "../render/sonarOutline";
 import { renderScene } from "../render/scene";
@@ -170,6 +172,8 @@ export interface Blip {
   y: number;
   danger: boolean;
   animal?: boolean;
+  /** Dot size for big animals; unset is the base size. */
+  dot?: SonarDot;
   life: number;
   /** Starting life, for the pulse. */
   max: number;
@@ -221,8 +225,8 @@ const SPOT_NOTES: Partial<Record<CreatureKind, { key: string; text: string; colo
   },
   viperfish: {
     key: "viperfish",
-    text: "A viperfish! Those are some fangs.",
-    color: "#6CC5F0",
+    text: "A viperfish! Those fangs are coming for us.",
+    color: "#E5484D",
   },
   narwhal: {
     key: "narwhal",
@@ -298,7 +302,6 @@ const VESSEL_HOIST = 1.6;
 const VESSEL_HOLD = 2.2;
 const VESSEL_LOWER = 1.4;
 const VESSEL_HOOK_OUT = 0.6;
-const CLAW_REACH = 50;
 const CLAW_EXTEND = 0.45;
 const CLAW_GRAB = 0.3;
 const CLAW_RETRACT = 0.45;
@@ -310,14 +313,12 @@ const CLAW_OPEN_AT = 0.3;
 /** How far through the extension (0 to 1) the jaws start opening and are fully open. */
 const CLAW_OPEN_FROM = 0.35;
 const CLAW_OPEN_TO = 0.8;
-const CLAW_MOUNT = { x: 2, y: 24 };
 /** Seagulls are heard within three island widths (an island is about 500 px across). */
 const GULL_EARSHOT = 1500;
 const CRUISE_LIMIT_M = 25;
 const CRUISE_SURFACE_HOLD = 0.75;
 const CRUISE_SURFACE_HOLD_MAX_PROP = 0.85;
 const CRUISE_OFFER_AFTER = 5;
-const REGROW_PER_VISIT = 3;
 const CRUISE_OFFER_LINGER = 5;
 const SINK_START = 5;
 const SINK_RAMP = 60;
@@ -325,8 +326,6 @@ const SINK_MIN_RAMP = 0.55;
 const SINK_ACCEL = 24;
 const SINK_MAX_FACTOR = 6;
 /** The sub counts as at the surface (refilling air) once it is above ENTER, until it sinks below STAY. */
-/** Casual: the share of a zone's collected loot that is back when the player returns. */
-const CASUAL_RESTOCK = 0.15;
 const SURFACE_ENTER = 26;
 const SURFACE_STAY = 38;
 /** The ship direction hint appears a little deeper than the air refill zone. */
@@ -343,12 +342,28 @@ const RADIO_MAX_Y = 100;
 const RADIO_FX_END = 9;
 const RADIO_SHIP_SPEED = 280;
 /** Farthest the ship's splashes are heard from the sub, in px (200 m). */
+/** The ship on a choppy sea: fall and rise in px/s², water damping per second, fastest launch in px/s, highest and deepest it gets (px), extra swell per unit of speed, and the air in px that makes a splash on landing. */
+const SHIP_GRAVITY = 420;
+const SHIP_BUOYANCY = 22;
+const SHIP_DRAG = 2.5;
+const SHIP_LAUNCH_MAX = 150;
+const SHIP_AIR_MAX = 48;
+const SHIP_SINK_MAX = 20;
+/** Share of gravity left at the top of a jump, and the px/s below which it starts to ease. */
+const SHIP_HANG = 0.35;
+const SHIP_HANG_SPEED = 90;
+/** Fastest the nose swings, in rad/s, airborne and afloat. */
+const SHIP_SWING_AIR = 0.12;
+const SHIP_SWING_WATER = 0.3;
+const SHIP_LIFT = 0.2;
+const SHIP_SPLASH_AIR = 16;
+/** Radians of nose tilt per px/s of rising or falling, and the most it tilts. */
+const SHIP_TILT_PER_SPEED = 0.0014;
+const SHIP_TILT_MAX = 0.17;
 const SHIP_SPLASH_RANGE = 2000;
 /** The called ship boosts until it is this close to the sub, in px. */
 const RADIO_BOOST_STOP = 1500;
 /** How quickly the camera eases while zooming for a zone's `shipZoom`, slower than the usual 1.6 so the pull-back is gentle. */
-/** Seconds in a zone between one extra seaweed or shell growing in. */
-const EXTRA_GROW_SECONDS = 60;
 
 const SHIP_ZOOM_RATE = 0.7;
 /** How far above the waterline the camera centers beside the oil rig, as a share of the view height, to fit the whole platform. */
@@ -483,7 +498,6 @@ export class Game {
   /** `ui` is the scale for screen-space drawing; `scale` also includes the dive zoom. */
   view = { w: 1280, h: 720, scale: 1, dpr: 1, ui: 1, zoom: 1 };
   private zoom = 1;
-  private growWait = 0;
   t = 0;
   paused = true;
   /** True while the splash and title screen are up: a bare sky and sea with no ship, sub or islands. */
@@ -789,9 +803,82 @@ export class Game {
     return waveY(this.sub.x, this.t) * 0.9 * clamp(1 - (this.sub.y - 4) / 22, 0, 1);
   }
   get shipBob() {
-    return Math.sin(this.t * 1.3) * 3 - Math.abs(Math.sin(this.shipHop)) * 11 * this.boost;
+    return this.shipHeave + Math.sin(this.t * 1.3) * 3 - Math.abs(Math.sin(this.shipHop)) * 11 * this.boost;
   }
   private shipHop = 0;
+  private shipHeave = 0;
+  private shipFall = 0;
+  /** The ship's tilt from rising and falling on the swell; positive is nose down. */
+  shipDip = 0;
+  private shipDipSpeed = 0;
+  private shipAir = 0;
+  private floatedWorld: World | null = null;
+  private waterUnderShip = 0;
+
+  /** Floats the ship with weight of its own on the swell, so it can leave the water, dig in on landing and lag behind the slope. */
+  private floatShip(dt: number) {
+    const x = this.ship.x;
+    const t = this.t;
+    const speed = Math.min(1.8, Math.abs(this.ship.vx) / 280);
+    const water = ((swellY(x - 120, t) + swellY(x, t) + swellY(x + 120, t)) / 3) * (1 + SHIP_LIFT * speed);
+    if (this.floatedWorld !== this.world || dt <= 0) {
+      this.floatedWorld = this.world;
+      this.waterUnderShip = this.shipHeave = water;
+      this.shipFall = this.shipDip = this.shipDipSpeed = this.shipAir = 0;
+      return;
+    }
+    const waterSpeed = (water - this.waterUnderShip) / dt;
+    this.waterUnderShip = water;
+    const gap = water - this.shipHeave;
+    const wet = clamp(1 - gap / 8, 0, 1);
+    // gravity eases near the top of a jump so the ship hangs there
+    const flying = 1 - wet;
+    const apex = flying * clamp(1 - Math.abs(this.shipFall) / SHIP_HANG_SPEED, 0, 1);
+    const gravity = SHIP_GRAVITY * (1 - (1 - SHIP_HANG) * apex);
+    this.shipFall += (Math.min(gravity, SHIP_BUOYANCY * gap) + SHIP_DRAG * (waterSpeed - this.shipFall) * wet) * dt;
+    // the climb slows toward the height limit instead of stopping dead at it
+    const room = Math.max(0, SHIP_AIR_MAX - gap);
+    const climb = -Math.min(SHIP_LAUNCH_MAX, Math.sqrt(SHIP_GRAVITY * room));
+    if (this.shipFall < climb) this.shipFall += (climb - this.shipFall) * damp(7, dt);
+    this.shipHeave += this.shipFall * dt;
+    if (this.shipHeave > water + SHIP_SINK_MAX) {
+      this.shipHeave = water + SHIP_SINK_MAX;
+      this.shipFall = Math.min(this.shipFall, waterSpeed);
+    }
+    const dip = clamp(this.shipFall * SHIP_TILT_PER_SPEED, -SHIP_TILT_MAX, SHIP_TILT_MAX);
+    const turn = 14 + 96 * wet;
+    this.shipDipSpeed += ((dip - this.shipDip) * turn - this.shipDipSpeed * (7 + 13 * wet)) * dt;
+    const swing = SHIP_SWING_AIR + (SHIP_SWING_WATER - SHIP_SWING_AIR) * wet;
+    this.shipDipSpeed = clamp(this.shipDipSpeed, -swing, swing);
+    this.shipDip += this.shipDipSpeed * dt;
+    this.shipAir = Math.max(this.shipAir, water - this.shipHeave);
+    if (this.shipHeave >= water && this.shipAir > 0) {
+      if (this.shipAir > SHIP_SPLASH_AIR) this.splashShip(Math.min(1, this.shipAir / 45));
+      this.shipAir = 0;
+    }
+  }
+
+  /** Spray at bow and stern as the hull hits the water. */
+  private splashShip(power: number) {
+    const f = this.ship.facing;
+    for (const x of [this.ship.x + f * 150, this.ship.x - f * 140]) {
+      for (let i = 0; i < 9; i++) {
+        this.foam.push({
+          x: x + (Math.random() - 0.5) * 50,
+          y: waveY(x, this.t) + 2,
+          vx: (Math.random() - 0.5) * 160 + this.ship.vx * 0.3,
+          vy: -(70 + Math.random() * 150) * power,
+          r: 1.6 + Math.random() * 2.2,
+          life: 0.7 + Math.random() * 0.4,
+          max: 1.1,
+          spray: true,
+        });
+      }
+    }
+    const near = this.mode === "docked" ? 1 : 1 - Math.abs(this.ship.x - this.sub.x) / SHIP_SPLASH_RANGE;
+    const dim = this.mode === "docked" ? distanceGain(this.vista) : 1;
+    if (near > 0) this.audio.play("splash", 0.15 * power * near * dim);
+  }
 
   /** Scales the canvas resolution down when frames run slow; 1 is full resolution. */
   private quality = 1;
@@ -859,7 +946,9 @@ export class Game {
 
   /** Dive zoom: zoomed out by the lamp and the sonar (the wider one wins), pulled back in a little inside caves. */
   private diveZoomBase() {
-    let z = (this.world.def.baseZoom ?? 1) * Math.min(this.lampOn ? STATS.lampZoom[this.up.light] : 1, this.sonarOnline ? STATS.sonarZoom[this.up.sonar] : 1);
+    // A last ping finishes fading before the camera comes back in.
+    const pinging = this.sonarOnline && (this.sonarPings.length > 0 || this.sub.battery >= STATS.sonarPingCost[this.up.sonar]);
+    let z = (this.world.def.baseZoom ?? 1) * Math.min(this.lampOn ? STATS.lampZoom[this.up.light] : 1, pinging ? STATS.sonarZoom[this.up.sonar] : 1);
     if (this.underground()) z += (1 - z) * STATS.caveZoomPull;
     return this.save.skin === "ulysses" ? Math.min(z, ULYSSES_DIVE_ZOOM) : z;
   }
@@ -1060,39 +1149,11 @@ export class Game {
     this.save.money += v;
     this.save.stats.earned += v;
     this.save.cargo = {};
-    this.releaseRegrow();
-    this.applyRegrow(this.save.zone, this.world, this.offscreen());
     this.persist();
     return v;
   }
 
   /** The x range of the world on screen plus a margin, where nothing may appear. */
-  private offscreen() {
-    return { x0: this.cam.x - this.view.w / 2 - 600, x1: this.cam.x + this.view.w / 2 + 600 };
-  }
-
-  /** Cheap finds that were picked up (and now sold or lost) become due to grow back in their zones. */
-  private releaseRegrow() {
-    for (const [z, held] of Object.entries(this.save.regrowHeld)) {
-      const due = (this.save.regrowDue[Number(z)] ??= {});
-      for (const k of REGROW_KINDS as ("seaweed" | "shell")[]) due[k] = (due[k] ?? 0) + (held[k] ?? 0);
-    }
-    this.save.regrowHeld = {};
-  }
-
-  /** Grows back what is due in a zone: far from `avoid` when given, otherwise where it first lay. */
-  private applyRegrow(zone: number, world: World, avoid?: { x0: number; x1: number }) {
-    const due = this.save.regrowDue[zone];
-    if (!due) return;
-    for (const k of REGROW_KINDS as ("seaweed" | "shell")[]) {
-      if (!due[k]) continue;
-      const slots = world.regrow(k, Math.min(due[k]!, REGROW_PER_VISIT), avoid);
-      due[k]! -= slots.length;
-      const taken = this.save.caveLoot[zone];
-      if (taken) this.save.caveLoot[zone] = taken.filter((s) => !slots.includes(s));
-    }
-  }
-
   /** Price of the next purchase of an item, or null when it is fully bought. */
   gearCost(id: Exclude<GearId, "candles">) {
     return this.save[id] ? null : GEAR[id].cost;
@@ -1415,6 +1476,7 @@ export class Game {
   private step(dt: number) {
     if (this.input.pressed("menu")) this.ui.onMenuKey();
     this.t += dt;
+    this.floatShip(dt);
     this.underwater = this.mode === "diving" && this.sub.y > (this.underwater ? 16 : 30);
     this.updateGear(dt);
     this.audio.setScene(this.underwater ? "dive" : "surface");
@@ -1546,11 +1608,6 @@ export class Game {
       this.applyView();
     }
 
-    if (live && !this.world.def.catalog && (this.growWait += dt) >= EXTRA_GROW_SECONDS) {
-      this.growWait = 0;
-      this.world.growExtra(this.offscreen());
-    }
-
     if (live) {
       if (this.mode === "docked") this.updateDocked(dt);
       else this.updateDiving(dt);
@@ -1564,6 +1621,7 @@ export class Game {
       ? { x: this.ship.x, y: MONSTER_WATCH_DEPTH * PX_PER_M }
       : null;
     const creatures = this.world.creatures;
+    this.world.night = daylight(this.day).night > 0.5;
     for (const c of creatures) {
       if (this.world.def.catalog && !c.free) c.phase += dt;
       else updateCreature(c, dt, this.world, c.state === "lurk" ? watch : target);
@@ -2215,9 +2273,7 @@ export class Game {
       s.oxygen = Math.max(0, s.oxygen - dt * (scrubbing ? GEAR.scrubbers.drain : 1));
     }
     const needsCandle =
-      s.y / PX_PER_M >= CANDLE_MIN_DEPTH
-        ? s.oxygen < this.maxOxygen * CANDLE_AIR
-        : s.oxygen <= 0 && s.breath <= CANDLE_BREATH_LEFT;
+      s.oxygen < this.maxOxygen * (s.y / PX_PER_M >= CANDLE_MIN_DEPTH ? CANDLE_AIR : CANDLE_AIR_SHALLOW);
     if (needsCandle && !surfaced && !electrolysis && this.candlesLeft > 0) {
       this.candlesLeft--;
       s.oxygen = Math.min(this.maxOxygen, s.oxygen + GEAR.candles.seconds);
@@ -2826,7 +2882,7 @@ export class Game {
       s.vy += (dy / d) * 280;
       c.vx = (-dx / d) * 220;
       c.vy = (-dy / d) * 220;
-      if (c.kind === "angler") {
+      if (c.kind === "angler" || c.kind === "viperfish") {
         c.state = "dead";
         c.dying = 0;
       } else {
@@ -2861,6 +2917,11 @@ export class Game {
     }
     if (!this.spotted.has("friends") && this.world.creatures.some((c) => c.duo && Math.hypot(c.x - this.sub.x, c.y - this.sub.y) < 260)) {
       this.spotted.add("friends");
+      this.save.achievements.push("friends");
+      this.audio.play("chime1");
+      this.unlockSkin("blue");
+      this.ui.showAchievement("Achievement unlocked: Just Keep Swimming", `Found Dory and Marlin. Skin unlocked: ${SKINS.blue.name} · equip it in Settings.`);
+      this.persist();
       this.say("Wait, is that those two? Just keep swimming!", "#6CC5F0");
     }
   }
@@ -3081,7 +3142,6 @@ export class Game {
     const lostCount = this.cargoCount();
     this.lostCargo = lostCount && reason !== "leviathan" ? { ...this.save.cargo } : null;
     this.save.cargo = {};
-    this.releaseRegrow();
     this.persist();
     const titles: Record<WreckReason, string> = {
       shark: "Great white attack!",
@@ -3093,7 +3153,7 @@ export class Game {
       orca: "Hit by an orca!",
       orcacalf: "",
       narwhal: "",
-      viperfish: "",
+      viperfish: "Viperfish attack!",
       crab: "",
       spidercrab: "",
       stingray: "",
@@ -3134,7 +3194,7 @@ export class Game {
       whitewhale: "Legend or not, he is still a sperm whale: enormous and slow to turn. Keep clear of him.",
       orca: "Orcas cruise in a pod, but bump one and it will chase you until you dock or outrun it. Give them room.",
       orcacalf: "",
-      viperfish: "",
+      viperfish: "Viperfish drift after you slowly, so you can easily swim clear. A bump takes one out.",
       narwhal: "",
       crab: "",
       spidercrab: "",
@@ -3153,7 +3213,8 @@ export class Game {
     this.save.stats.deaths++;
     this.persist();
     const unlocked: SkinId[] = [];
-    if (reason === "pressure" && this.unlockSkin("oceangate")) unlocked.push("oceangate");
+    // HIDDEN: OceanGate unlock
+    // if (reason === "pressure" && this.unlockSkin("oceangate")) unlocked.push("oceangate");
     if (this.save.stats.deaths >= CAPSULE_DEATHS && this.unlockSkin("capsule")) unlocked.push("capsule");
     const show = () => {
       if (reason !== "pressure") this.deathGlitch = DEATH_GLITCH_DELAY;
@@ -3168,7 +3229,7 @@ export class Game {
         },
         unlocked.length
           ? {
-              title: `Skin unlocked: ${unlocked.map((id) => SKINS[id].name).join(" and ")}`,
+              title: `${unlocked.length > 1 ? "Skins" : "Skin"} unlocked: ${unlocked.map((id) => SKINS[id].name).join(" and ")}`,
               note: `Equip ${unlocked.length > 1 ? "them" : "it"} any time in Settings.`,
             }
           : null,
@@ -3221,21 +3282,14 @@ export class Game {
     this.persist();
   }
 
-  /** Casual brings some collected loot back, if the player has dived since leaving, so ferrying to and fro gains nothing. */
-  private restock(zone: number) {
-    const left = this.save.leftAt[zone];
-    const taken = this.save.caveLoot[zone];
-    if (!this.casual || left === undefined || this.save.stats.dives <= left || !taken?.length) return;
-    for (let n = Math.ceil(taken.length * CASUAL_RESTOCK); n > 0; n--) taken.splice(Math.floor(Math.random() * taken.length), 1);
-  }
-
   /** Builds a zone with the same loot and trash as last time, minus what was taken. */
   private enterZone(zone: number) {
     const kept = (this.save.trash[zone] ??= []);
     const seed = (this.save.lootSeed[zone] ??= (Math.random() * 0x100000000) >>> 0);
-    this.growWait = 0;
     const world = new World(zone, kept, this.save.caveLoot[zone] ?? [], seed, this.save.salvage);
-    this.applyRegrow(zone, world);
+    if (!this.save.achievements.includes("friends") && !world.def.catalog) world.creatures.splice(0, world.creatures.length, ...world.creatures.filter((c) => c.duo || !isReefFish(c.kind)));
+    const back = REGROW_KINDS.flatMap((k) => world.regrow(k));
+    if (back.length) this.save.caveLoot[zone] = (this.save.caveLoot[zone] ?? []).filter((s) => !back.includes(s));
     world.setAirPockets(this.casual);
     return world;
   }
@@ -3258,12 +3312,11 @@ export class Game {
     const id = `trash-${zone}`;
     if (list.length < this.world.trashTotal || this.save.achievements.includes(id)) return;
     this.save.achievements.push(id);
-    const name = ZONES[zone].name;
     const gift = this.trashGift();
     setTimeout(
       () =>
         this.ui.showAchievement(
-          `Achievement unlocked: ${ZONES[zone].trashAward} · ${name}`,
+          `Achievement unlocked: ${ZONES[zone].trashAward}`,
           gift ? "A thank-you gift is waiting in the island shops." : "Every piece of trash collected.",
         ),
       1500,
@@ -3279,7 +3332,17 @@ export class Game {
     return (gift === "radio" ? this.save.radio : this.save.candleClaimed.includes(zone)) ? null : gift;
   }
 
+  /** Whether the gift waiting here is the only one not yet taken, so it comes with the cleanup bonus. */
+  lastGift() {
+    if (!this.trashGift()) return false;
+    const waiting = Object.entries(TRASH_GIFTS).filter(([zone, gift]) =>
+      gift === "radio" ? !this.save.radio : !this.save.candleClaimed.includes(Number(zone)),
+    );
+    return waiting.length === 1;
+  }
+
   claimGift() {
+    const bonus = this.lastGift() ? CLEANUP_BONUS : 0;
     const gift = this.trashGift();
     if (!gift) return null;
     if (gift === "radio") this.save.radio = true;
@@ -3288,9 +3351,10 @@ export class Game {
       this.save.candles = Math.max(this.save.candles, this.save.candleClaimed.length);
       this.candlesLeft = this.gear.candles;
     }
+    this.save.money += bonus;
     this.audio.play("chime1");
     this.persist();
-    return gift;
+    return { gift, bonus };
   }
 
   private collect(it: ItemInst) {
@@ -3322,11 +3386,6 @@ export class Game {
       }
     }
     if (it.cave !== undefined) (this.save.caveLoot[this.save.zone] ??= []).push(it.cave);
-    if (REGROW_KINDS.includes(it.kind) && it.cave !== undefined && it.cave >= FLOOR_SLOT && it.cave < CHEST_SLOT && !it.salvage) {
-      const held = (this.save.regrowHeld[this.save.zone] ??= {});
-      const k = it.kind as "seaweed" | "shell";
-      held[k] = (held[k] ?? 0) + 1;
-    }
     this.save.cargo[it.kind] = (this.save.cargo[it.kind] ?? 0) + 1;
     this.popup(
       it.x,
@@ -3537,6 +3596,7 @@ export class Game {
           y: c.y,
           danger: harmful && this.save.skin !== "ulysses",
           animal: true,
+          dot: sonarDot(c.kind),
           life: ping.linger,
           max: ping.linger,
           shape:
@@ -3616,9 +3676,7 @@ export class Game {
     tr.t += dt;
     if (tr.t >= 0.5 && !tr.switched) {
       tr.switched = true;
-      this.save.leftAt[this.save.zone] = this.save.stats.dives;
       this.save.zone = tr.to.zone;
-      this.restock(this.save.zone);
       this.world = this.enterZone(this.save.zone);
       this.applyZoneSwitches(false);
       this.ship.x = tr.x ?? (tr.to.side === "west" ? SHIP_MARGIN + 40 : this.world.width - SHIP_MARGIN - 40);
@@ -3631,6 +3689,7 @@ export class Game {
       this.persist();
       this.ui.toast(`Welcome to ${this.world.def.name}`);
       if (this.world.def.space && this.unlockSkin("sm13")) this.unlockNote = "sm13";
+      // HIDDEN: Ulysses unlock (also off via ULYSSES_UNLOCKABLE)
       if (ULYSSES_UNLOCKABLE && this.save.zone === ULYSSES_ZONE && this.save.stats.deaths === 0 && this.unlockSkin("ulysses")) this.unlockNote = "ulysses";
       if (this.world.def.space && !this.said.has("arrive")) {
         this.said.add("arrive");
@@ -3702,26 +3761,7 @@ export class Game {
   private hopShip(dt: number) {
     const prev = Math.floor(this.shipHop / Math.PI);
     this.shipHop += dt * (2.6 + 1.4 * this.boost) * this.boost;
-    if (this.boost > 0.25 && Math.floor(this.shipHop / Math.PI) > prev) {
-      const f = this.ship.facing;
-      for (const x of [this.ship.x + f * 150, this.ship.x - f * 140]) {
-        for (let i = 0; i < 9; i++) {
-          this.foam.push({
-            x: x + (Math.random() - 0.5) * 50,
-            y: waveY(x, this.t) + 2,
-            vx: (Math.random() - 0.5) * 160 + this.ship.vx * 0.3,
-            vy: -(70 + Math.random() * 150) * this.boost,
-            r: 1.6 + Math.random() * 2.2,
-            life: 0.7 + Math.random() * 0.4,
-            max: 1.1,
-            spray: true,
-          });
-        }
-      }
-      const near = this.mode === "docked" ? 1 : 1 - Math.abs(this.ship.x - this.sub.x) / SHIP_SPLASH_RANGE;
-      const dim = this.mode === "docked" ? distanceGain(this.vista) : 1;
-      if (near > 0) this.audio.play("splash", 0.15 * near * dim);
-    }
+    if (this.boost > 0.25 && Math.floor(this.shipHop / Math.PI) > prev) this.splashShip(this.boost);
   }
 
   private emitWake(dt: number, speed: number) {
@@ -3872,7 +3912,7 @@ export class Game {
       b.y += b.vy * dt;
       b.life -= dt;
     }
-    this.bubbles = this.bubbles.filter((b) => b.life > 0 && b.y > this.world.waterline(b.x, b.y) + 4);
+    this.bubbles = this.bubbles.filter((b) => b.life > 0 && b.y > (this.world.waterline(b.x, b.y) || waveY(b.x, this.t)) + 4);
     for (const p of this.popups) {
       p.y -= 30 * dt;
       p.life -= dt;

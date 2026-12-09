@@ -1,5 +1,5 @@
 import type { Creature, World } from './world';
-import { CREATURES, FISH_FULL_SPEED, creatureRadius, isSchoolFish, WALKERS, type Walker } from '../data/creatures';
+import { CREATURES, FISH_FULL_SPEED, creatureRadius, sharkPace, isSchoolFish, WALKERS, type Walker } from '../data/creatures';
 import { MONSTER_SPEED, MONSTER_SURGE, MONSTER_TRAIL, ORCA_CHASE_SPEED, ORCA_LOSE_RANGE, PX_PER_M } from '../config';
 import { clamp, damp } from '../util';
 
@@ -63,6 +63,11 @@ function standCrab(c: Creature, spec: Walker, world: World, ease: number) {
 
 const TURN_COOLDOWN = 2;
 
+/** Depth bands in meters the viperfish keep to after dark and by day, and how fast their preferred depth shifts (px/s). */
+const VIPER_NIGHT = [200, 600];
+const VIPER_DAY = [500, 2500];
+const VIPER_DRIFT = 25;
+
 export function updateCreature(c: Creature, dt: number, world: World, target: Target | null) {
   const facing = c.facing;
   moveCreature(c, dt, world, target);
@@ -97,8 +102,9 @@ function moveCreature(c: Creature, dt: number, world: World, target: Target | nu
 
   /** Keeps a heading that only now and then reverses, turning back near the zone edges. */
   const turn = (margin: number, minWait: number, spread: number) => {
-    if (c.x < margin) c.heading = 1;
-    else if (c.x > world.width - margin) c.heading = -1;
+    const [west, east] = c.range ?? [margin, world.width - margin];
+    if (c.x < west) c.heading = 1;
+    else if (c.x > east) c.heading = -1;
     else if (c.timer <= 0) {
       c.timer = minWait + Math.random() * spread;
       if (Math.random() < 0.5) c.heading = c.heading === 1 ? -1 : 1;
@@ -170,9 +176,10 @@ function moveCreature(c: Creature, dt: number, world: World, target: Target | nu
       steer(c, Math.sin(c.phase * 0.3 + c.tint * 9) * 10, Math.sin(c.phase * 1.4) * 24 + (c.homeY - c.y) * 0.15, 2, dt);
       break;
     case 'hammerhead':
-      wander(75, 1.2);
+      wander(75 * sharkPace(c.tint), 1.2);
       break;
-    case 'shark':
+    case 'shark': {
+      const pace = sharkPace(c.tint);
       if (c.state === 'idle' && d < 330 && c.timer <= 0) {
         c.state = 'chase';
         c.timer = 3.5;
@@ -181,14 +188,15 @@ function moveCreature(c: Creature, dt: number, world: World, target: Target | nu
         if (d > 650 || c.timer <= 0) {
           c.state = 'rest';
           c.timer = 2.5;
-        } else if (world.def.caves?.length) aim(target!.x, target!.y, 130, 2.2);
-        else steer(c, (dx / d) * 130, (dy / d) * 130, 2.2, dt);
+        } else if (world.def.caves?.length) aim(target!.x, target!.y, 130 * pace, 2.2);
+        else steer(c, (dx / d) * 130 * pace, (dy / d) * 130 * pace, 2.2, dt);
       } else {
         if (c.state === 'rest' && c.timer <= 0) c.state = 'idle';
-        if (underground()) aim(c.x, c.homeY, 75, 1.2);
-        else wander(75, 1.2);
+        if (underground()) aim(c.x, c.homeY, 75 * pace, 1.2);
+        else wander(75 * pace, 1.2);
       }
       break;
+    }
     case 'squid':
       if (c.state === 'lunge') {
         const f = Math.exp(-1.8 * dt);
@@ -296,7 +304,21 @@ function moveCreature(c: Creature, dt: number, world: World, target: Target | nu
       cruise(48, 700, 20, 36, 0.15, 10, 0.2, 0.5);
       break;
     case 'viperfish':
-      cruise(32, 500, 10, 20, 0.2, 14, 0.5, 0.8);
+      if (d < 420) {
+        c.state = 'chase';
+        if (world.def.caves?.length) aim(target!.x, target!.y, 72, 1.2);
+        else steer(c, (dx / d) * 72, (dy / d) * 72, 1.2, dt);
+        c.heading = c.vx < 0 ? -1 : 1;
+      } else {
+        c.state = 'idle';
+        if (underground()) aim(c.x, c.homeY, 32, 0.8);
+        else {
+          const [lo, hi] = world.night ? VIPER_NIGHT : VIPER_DAY;
+          const goal = (lo + ((c.tint * 7.31) % 1) * (hi - lo)) * PX_PER_M;
+          c.homeY += clamp(goal - c.homeY, -VIPER_DRIFT * dt, VIPER_DRIFT * dt);
+          cruise(32, 500, 10, 20, 0.2, 14, 0.5, 0.8);
+        }
+      }
       break;
     case 'narwhal':
       cruise(55, 700, 16, 30, 0.14, 12, 0.3, 0.5);
@@ -394,7 +416,7 @@ function moveCreature(c: Creature, dt: number, world: World, target: Target | nu
   }
 
   const r = creatureRadius(c);
-  if (c.kind === 'shark' && !dead && world.def.caves?.length && (c.state === 'chase' || underground())) {
+  if ((c.kind === 'shark' || c.kind === 'viperfish') && !dead && world.def.caves?.length && (c.state === 'chase' || underground())) {
     if (world.caveHit(c.x, c.y, r, r * 0.5, r * 0.5)) {
       const [ox, oy] = world.surfaceNormal(c.x, c.y, [0, -1]);
       c.x = clamp(c.x + ox * 180 * dt, 60, world.width - 60);

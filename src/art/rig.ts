@@ -406,9 +406,76 @@ function drawTopside(ctx: CanvasRenderingContext2D, t: number, night: number, d:
 
 const WINDOW_ROWS = [247, 266];
 
-function drawWindows(ctx: CanvasRenderingContext2D, y: number, color: string) {
+const WINDOW_X0 = 275;
+const WINDOW_STEP = 7.8;
+const WINDOW_COUNT = 23;
+const ROOM_SIZE = 2;
+const DARK_ROOMS = [[1, 4, 8], [2, 6, 10]];
+const ROOM_PERIOD = 20;
+const SHADOW_SCALE = 0.77;
+const SHADOWS = [
+  { row: 0, from: 0, to: 14, period: 17, walk: 7, phase: 2 },
+  { row: 1, from: 20, to: 6, period: 23, walk: 8, phase: 11 },
+  { row: 0, from: 12, to: 22, period: 29, walk: 9, phase: 19 },
+];
+
+/** Rooms of two window columns, grouped separately on each row; some stay dark, others flip every 20 s. */
+function roomLit(room: number, row: number, t: number) {
+  if (DARK_ROOMS[row].includes(room)) return false;
+  const n = Math.floor((t + room * 4.3 + row * 9.1) / ROOM_PERIOD);
+  return (room + row) % 2 === 0 ? n % 2 === 0 : n % 3 !== 0;
+}
+
+function windowX(i: number) {
+  return WINDOW_X0 + i * WINDOW_STEP;
+}
+
+function drawWindows(ctx: CanvasRenderingContext2D, y: number, color: string, row?: number, t = 0) {
   ctx.fillStyle = color;
-  for (let x = 275; x < 449; x += 7.8) ctx.fillRect(x, y, 4, 10);
+  for (let i = 0; i < WINDOW_COUNT; i++) {
+    if (row !== undefined && !roomLit(Math.floor(i / ROOM_SIZE), row, t)) continue;
+    ctx.fillRect(windowX(i), y, 4, 10);
+  }
+}
+
+function drawDarkWindows(ctx: CanvasRenderingContext2D, y: number, row: number, t: number) {
+  ctx.fillStyle = '#1E1024';
+  for (let i = 0; i < WINDOW_COUNT; i++) {
+    if (!roomLit(Math.floor(i / ROOM_SIZE), row, t)) ctx.fillRect(windowX(i), y, 4, 10);
+  }
+}
+
+/** Dim silhouettes crossing the lit windows now and then. */
+function drawShadows(ctx: CanvasRenderingContext2D, t: number) {
+  ctx.save();
+  ctx.beginPath();
+  WINDOW_ROWS.forEach((y, row) => {
+    for (let i = 0; i < WINDOW_COUNT; i++) {
+      if (roomLit(Math.floor(i / ROOM_SIZE), row, t)) ctx.rect(windowX(i), y, 4, 10);
+    }
+  });
+  ctx.clip();
+  for (const sh of SHADOWS) {
+    const k = ((t + sh.phase) % sh.period) / sh.walk;
+    if (k >= 1) continue;
+    const x = windowX(sh.from) + (windowX(sh.to) - windowX(sh.from)) * k;
+    const y = WINDOW_ROWS[sh.row] + Math.sin(k * 40) * 0.25;
+    const fade = Math.min(1, k * 6, (1 - k) * 6);
+    ctx.save();
+    ctx.translate(x, y + 11);
+    ctx.scale(SHADOW_SCALE, SHADOW_SCALE);
+    ctx.fillStyle = `rgba(70,40,10,${0.13 * fade})`;
+    ctx.beginPath();
+    ctx.ellipse(0, -3.5, 3.2, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = `rgba(70,40,10,${0.2 * fade})`;
+    ctx.beginPath();
+    ctx.arc(0, -7.8, 1.5, 0, Math.PI * 2);
+    ctx.ellipse(0, -3, 2, 3.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.restore();
 }
 
 function halo(ctx: CanvasRenderingContext2D, x: number, y: number, color: string, r: number, a: number) {
@@ -475,7 +542,11 @@ export function drawRigGlow(ctx: CanvasRenderingContext2D, t: number, night: num
   ctx.translate(-MID, -SEA);
   ctx.globalAlpha = night;
   drawFlame(ctx, t, night);
-  for (const y of WINDOW_ROWS) drawWindows(ctx, y, '#FFD36B');
+  WINDOW_ROWS.forEach((y, row) => {
+    drawWindows(ctx, y, '#FFD36B', row, t);
+    drawDarkWindows(ctx, y, row, t);
+  });
+  drawShadows(ctx, t);
   drawBeacons(ctx, t, night);
   ctx.restore();
 }

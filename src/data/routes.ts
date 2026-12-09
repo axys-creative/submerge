@@ -44,14 +44,13 @@ export const PORTAL_LINK: [Endpoint, Endpoint] = [{ zone: 4, side: 'east' }, { z
 
 export const FROZEN = 5;
 
-/** The lowest bought level (counting from 0) of each upgrade that opens the way into Frozen Expanse. */
+/** The lowest bought level (counting from 0) of each upgrade Frozen Expanse asks for while it is gated. */
 export const FROZEN_REQUIRES: Loadout = { plating: 2, oxygen: 2, battery: 2, propeller: 1, cargo: 1, hull: 2, light: 2, sonar: 2 };
 
-/** Frozen Expanse is still in progress: no route leads there, only the dev panel's zone stepper. */
-const FROZEN_HIDDEN = true;
+const FROZEN_GATED = false;
 
 export const frozenOpen = (owned: Loadout) =>
-  !FROZEN_HIDDEN &&
+  !FROZEN_GATED ||
   (Object.keys(FROZEN_REQUIRES) as (keyof Loadout)[]).every((id) => owned[id] >= FROZEN_REQUIRES[id]);
 
 const same = (a: Endpoint, b: Endpoint) => a.zone === b.zone && a.side === b.side;

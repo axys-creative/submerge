@@ -2246,7 +2246,7 @@ function drawStarfish(ctx: CanvasRenderingContext2D, size: number, tint: number)
   ctx.restore();
 }
 
-function drawVent(ctx: CanvasRenderingContext2D, size: number, tint: number, t: number, rockColor: string) {
+function drawVent(ctx: CanvasRenderingContext2D, size: number, tint: number, t: number, rockColor: string, floor: (dx: number) => number) {
   const r = mulberry32(Math.floor(tint * 100000) + 7);
   const count = tint < 0.34 ? 1 : tint < 0.7 ? 2 : 3;
   const dark = r() < 0.5;
@@ -2263,17 +2263,26 @@ function drawVent(ctx: CanvasRenderingContext2D, size: number, tint: number, t: 
     });
   }
   spires.sort((a, b) => a.h - b.h);
-  const depth = 50 * size;
   ctx.save();
   ctx.fillStyle = rockColor;
   for (let i = 0; i < count + 2; i++) {
     const span = (22 + 16 * count) * size;
+    const x = (r() - 0.5) * span * 1.6;
     ctx.beginPath();
-    ctx.ellipse((r() - 0.5) * span * 1.6, -2 * size, (10 + r() * 10) * size, (6 + r() * 6) * size, 0, 0, Math.PI * 2);
+    ctx.ellipse(x, floor(x) - 2 * size, (10 + r() * 10) * size, (6 + r() * 6) * size, Math.atan((floor(x + 8) - floor(x - 8)) / 16), 0, Math.PI * 2);
     ctx.fill();
   }
   let top = { x: 0, y: 0, h: 0 };
+  // Sunk a little below the floor so the ground, drawn afterwards, hides the edge.
+  const footing = (from: number, to: number): [number, number][] => {
+    const steps = Math.max(1, Math.ceil(Math.abs(to - from) / 6));
+    return Array.from({ length: steps + 1 }, (_, i) => {
+      const x = from + ((to - from) * i) / steps;
+      return [x, floor(x) + 14];
+    });
+  };
   for (const s of spires) {
+    const base = floor(s.dx);
     const N = 10;
     const left: [number, number][] = [];
     const right: [number, number][] = [];
@@ -2281,7 +2290,7 @@ function drawVent(ctx: CanvasRenderingContext2D, size: number, tint: number, t: 
       const u = k / N;
       const half = s.wt + (s.wb - s.wt) * Math.pow(1 - u, 1.8) + (u < 0.15 ? s.wb * 0.5 * (1 - u / 0.15) : 0);
       const cx = s.dx + s.lean * Math.pow(u, 1.3);
-      const y = -s.h * u;
+      const y = base - s.h * u;
       const bump = s.wb * 0.3 * (u < 1 ? 1 : 0.3);
       left.push([cx - half - r() * bump, y + (r() - 0.5) * 5 * size]);
       right.push([cx + half + r() * bump, y + (r() - 0.5) * 5 * size]);
@@ -2289,19 +2298,20 @@ function drawVent(ctx: CanvasRenderingContext2D, size: number, tint: number, t: 
     const tipX = s.dx + s.lean;
     ctx.fillStyle = rockColor;
     ctx.beginPath();
-    ctx.moveTo(left[0][0] - s.wb * 0.3, depth);
+    ctx.moveTo(left[0][0] - s.wb * 0.3, floor(left[0][0] - s.wb * 0.3) + 14);
     for (const [x, y] of left) ctx.lineTo(x, y);
-    ctx.lineTo(tipX - s.wt * 0.3, -s.h - 4 * size);
-    ctx.lineTo(tipX + s.wt * 0.5, -s.h - 2 * size);
+    ctx.lineTo(tipX - s.wt * 0.3, base - s.h - 4 * size);
+    ctx.lineTo(tipX + s.wt * 0.5, base - s.h - 2 * size);
     for (let k = N; k >= 0; k--) ctx.lineTo(right[k][0], right[k][1]);
-    ctx.lineTo(right[0][0] + s.wb * 0.3, depth);
+    for (const [x, y] of footing(right[0][0] + s.wb * 0.3, left[0][0] - s.wb * 0.3)) ctx.lineTo(x, y);
     ctx.closePath();
     ctx.fill();
     ctx.fillStyle = 'rgba(0,0,0,0.2)';
     ctx.beginPath();
-    ctx.moveTo(s.dx, 0);
-    for (let k = 1; k <= N; k++) ctx.lineTo(s.dx + s.lean * Math.pow(k / N, 1.3), -s.h * (k / N));
+    ctx.moveTo(s.dx, base);
+    for (let k = 1; k <= N; k++) ctx.lineTo(s.dx + s.lean * Math.pow(k / N, 1.3), base - s.h * (k / N));
     for (let k = N; k >= 0; k--) ctx.lineTo(right[k][0], right[k][1]);
+    for (const [x, y] of footing(right[0][0] + s.wb * 0.3, s.dx)) ctx.lineTo(x, y);
     ctx.closePath();
     ctx.fill();
     for (let j = 0; j < 4; j++) {
@@ -2310,10 +2320,10 @@ function drawVent(ctx: CanvasRenderingContext2D, size: number, tint: number, t: 
       const cx = (left[k][0] + right[k][0]) / 2 + (r() - 0.5) * (right[k][0] - left[k][0]) * 0.5;
       ctx.fillStyle = r() < 0.6 ? 'rgba(190,130,60,0.3)' : 'rgba(230,235,225,0.16)';
       ctx.beginPath();
-      ctx.ellipse(cx, -s.h * u, (2 + r() * 3) * size, (3 + r() * 5) * size, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx, base - s.h * u, (2 + r() * 3) * size, (3 + r() * 5) * size, 0, 0, Math.PI * 2);
       ctx.fill();
     }
-    if (s.h >= top.h) top = { x: tipX, y: -s.h, h: s.h };
+    if (s.h >= top.h) top = { x: tipX, y: base - s.h, h: s.h };
   }
   ctx.globalCompositeOperation = 'lighter';
   const glow = ctx.createRadialGradient(top.x, top.y, 1, top.x, top.y, 40 * size);
@@ -2439,7 +2449,7 @@ function drawGiantKelp(ctx: CanvasRenderingContext2D, size: number, tint: number
   ctx.restore();
 }
 
-export function drawDeco(ctx: CanvasRenderingContext2D, kind: DecoKind, size: number, tint: number, t: number, push = 0, pale = false, ground = '#2B2F3F') {
+export function drawDeco(ctx: CanvasRenderingContext2D, kind: DecoKind, size: number, tint: number, t: number, push = 0, pale = false, ground = '#2B2F3F', floor: (dx: number) => number = () => 0) {
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   if (kind === 'lungsub') {
@@ -2452,7 +2462,7 @@ export function drawDeco(ctx: CanvasRenderingContext2D, kind: DecoKind, size: nu
     return;
   }
   if (kind === 'vent') {
-    drawVent(ctx, size, tint, t, ground);
+    drawVent(ctx, size, tint, t, ground, floor);
     return;
   }
   if (kind === 'starfish') {

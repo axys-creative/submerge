@@ -675,7 +675,7 @@ kbd.tap-b {
 .stick {
   position: absolute;
   left: calc(max(16px, env(safe-area-inset-left, 0px)) + 70px);
-  top: calc(100% - env(safe-area-inset-bottom, 0px) - 100px);
+  top: calc(100% - env(safe-area-inset-bottom, 0px) - 63px * var(--ui-touch, 1));
   width: 120px;
   height: 120px;
   margin: -60px 0 0 -60px;
@@ -959,14 +959,6 @@ textarea:focus {
   }
 }
 
-.tagline {
-  margin: 0;
-  font-size: 19px;
-  font-weight: 800;
-  text-wrap: balance;
-  text-shadow: 0 2px 6px rgba(10, 18, 50, 0.5);
-}
-
 .title-actions {
   display: flex;
   flex-wrap: wrap;
@@ -999,6 +991,7 @@ textarea:focus {
 
 .mode-note {
   font-size: 14px;
+  font-style: italic;
   opacity: 0.85;
 }
 
@@ -1009,12 +1002,17 @@ textarea:focus {
   gap: 12px;
 }
 
+.mode-card {
+  position: relative;
+}
+
 .mode-option {
   display: grid;
+  justify-items: center;
   align-content: start;
-  gap: 6px;
-  width: 220px;
-  padding: 14px 16px;
+  gap: 8px;
+  width: 190px;
+  padding: 18px 16px 16px;
   border: 0;
   border-radius: 14px;
   background: #fff;
@@ -1051,7 +1049,33 @@ textarea:focus {
 }
 
 .title-player {
+  font-size: 16px;
   text-shadow: 0 2px 6px rgba(10, 18, 50, 0.5);
+}
+
+.title-player .avatar-circle {
+  width: 48px;
+  height: 48px;
+  border-width: 2px;
+}
+
+.title-who {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  text-align: left;
+}
+
+.title-who small {
+  font-size: 14px;
+  font-weight: 800;
+  opacity: 0.85;
+}
+
+.title-player .avatar {
+  width: 36px;
+  height: 24px;
 }
 
 .avatar-circle {
@@ -1285,13 +1309,6 @@ textarea:focus {
   transition: background-size var(--hold) linear;
 }
 
-.title-hint {
-  margin: 8px 0 0;
-  font-size: 14px;
-  opacity: 0.9;
-  text-shadow: 0 1px 4px rgba(10, 18, 50, 0.6);
-}
-
 .title-overlay {
   animation: title-in 0.7s ease-out both;
 }
@@ -1332,7 +1349,7 @@ textarea:focus {
 .title-credit {
   position: absolute;
   right: 0.04em;
-  bottom: 70%;
+  bottom: calc(70% + 8px);
   display: block;
   width: clamp(72px, 0.9em, 110px);
   opacity: 0.6;
@@ -1567,6 +1584,7 @@ textarea:focus {
 
 .shop {
   width: min(900px, 100%);
+  max-height: min(640px, calc(100dvh - 32px));
 }
 
 .wallet {
@@ -1635,6 +1653,10 @@ textarea:focus {
 
 .keeper-bubble {
   position: relative;
+  align-self: center;
+  width: fit-content;
+  max-width: 100%;
+  text-wrap: balance;
   margin: 0 0 14px;
   padding: 12px 14px;
   border-radius: 16px;
@@ -1645,6 +1667,11 @@ textarea:focus {
   line-height: 1.35;
   box-shadow: 0 4px 0 rgba(20, 36, 90, 0.2);
   animation: bubble-in 0.3s cubic-bezier(0.3, 1.4, 0.5, 1) 0.4s both;
+}
+
+/* a short keeper has headroom in their picture, so the bubble drops into it */
+.keeper-bubble:has(+ svg.short) {
+  margin-bottom: calc(14px - min(28%, 12.5vh));
 }
 
 .keeper-bubble[hidden] {
@@ -1770,6 +1797,45 @@ textarea:focus {
 .upg.sold > :not(.sold-banner) {
   opacity: 0.55;
   filter: grayscale(1);
+  transition: opacity 0.15s;
+}
+
+.upg.sold:hover > :not(.sold-banner),
+.upg.sold:focus-within > :not(.sold-banner) {
+  opacity: 0.95;
+}
+
+.upg.sold:hover > .upg-buy,
+.upg.sold:focus-within > .perk-badge {
+  display: block;
+  width: fit-content;
+  margin-top: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #d9f5e1;
+  font-size: 12px;
+  font-weight: 800;
+  color: #1d7a3a;
+}
+
+.perk-badge kbd {
+  min-width: 0;
+  margin: 0 0 0 2px;
+  padding: 0 5px;
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.3);
+  border: 1px solid rgba(0, 0, 0, 0.15);
+}
+
+.upg-buy {
+  visibility: hidden;
+}
+
+.upg.sold:hover > .sold-banner,
+.upg.sold:focus-within > .sold-banner {
+  top: calc(100% - 16px);
+  margin-top: 0;
+  translate: -50% -50%;
+  rotate: 0deg;
 }
 
 .sold-banner {
@@ -1777,8 +1843,11 @@ textarea:focus {
   top: 50%;
   left: 50%;
   width: 150%;
+  margin-top: 23.32%;
   padding: 6px 0;
-  translate: -50% -50%;
+  /* these offsets keep the ribbon centered while it pivots on the card's right edge */
+  translate: -53.45% -50%;
+  transform-origin: 86.8% 50%;
   rotate: 25deg;
   background: #c0392b;
   color: #fff;
@@ -1790,6 +1859,13 @@ textarea:focus {
   box-shadow: 0 2px 6px rgb(0 0 0 / 0.3);
   pointer-events: none;
   z-index: 1;
+  transition: top 0.3s ease, margin-top 0.3s ease, translate 0.3s ease, rotate 0.3s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sold-banner {
+    transition: none;
+  }
 }
 
 .upg-head {
@@ -3758,6 +3834,9 @@ body:not(.is-touch) #ui.map-unpinned:has(.map-hot:hover, .minimap:hover, .minima
     width: 20px;
     height: 20px;
   }
+  body.is-touch .stick {
+    top: calc(100% - env(safe-area-inset-bottom, 0px) - 47px * var(--ui-touch, 1));
+  }
   body.is-touch .touch-buttons {
     gap: 9px;
     bottom: calc(env(safe-area-inset-bottom, 0px) + 16px);
@@ -3947,6 +4026,17 @@ body.is-touch .card.menu .skin-row {
   font-size: 14px;
 }
 
+.tip-card .tip-note {
+  display: flex;
+  align-items: flex-start;
+}
+
+.tip-card .tip-note .info-icon {
+  flex: none;
+  margin-top: 0.1em;
+  color: var(--sea-dark);
+}
+
 .tip-card .row {
   margin-top: 18px;
 }
@@ -4019,4 +4109,330 @@ body:not(.is-touch) #ui.map-center .prompt {
 
 #ui.touch-hidden .touch {
   display: none;
+}
+
+/* How to play */
+
+.card.tutorial {
+  width: min(560px, 100%);
+  padding: 0;
+  display: grid;
+  overflow: hidden;
+  text-align: center;
+}
+
+.tut-pic {
+  aspect-ratio: 16 / 9;
+  background: var(--sea-dark);
+}
+
+.tut-pic canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.tut-text {
+  padding: 18px 24px 4px;
+  min-height: 168px;
+}
+
+.tut-step {
+  margin: 0 0 2px;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.tut-body {
+  margin: 8px 0 0;
+  line-height: 1.5;
+  font-size: 15px;
+}
+
+.tut-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 24px 20px;
+}
+
+.tut-dots {
+  display: flex;
+  gap: 8px;
+}
+
+.tut-dot {
+  width: 10px;
+  height: 10px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--line);
+  cursor: pointer;
+  transition: transform 0.15s, background 0.15s;
+}
+
+.tut-dot.on {
+  background: var(--sea);
+  transform: scale(1.3);
+}
+
+.card.tutorial .title-link {
+  justify-self: center;
+  margin: 4px 0 14px;
+  color: var(--ink-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tut-dot {
+    transition: none;
+  }
+}
+
+.tut-pic {
+  position: relative;
+}
+
+.tut-hud {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+}
+
+.tut-hud .dials {
+  gap: 14px;
+}
+
+#ui.ui-docked .tut-hud .dials .dial {
+  filter: none;
+}
+
+.title-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  cursor: pointer;
+  transition: background 0.15s, transform 0.15s;
+}
+
+.title-icon svg {
+  width: 26px;
+  height: 26px;
+}
+
+.title-icon:hover,
+.title-icon:focus-visible {
+  background: rgba(255, 255, 255, 0.3);
+  transform: scale(1.08);
+}
+
+.title-links:has(.title-icon) {
+  gap: 12px;
+  align-items: center;
+}
+
+.slot-tools {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  min-height: 36px;
+  margin-top: 8px;
+}
+
+.title-icon.small {
+  width: 36px;
+  height: 36px;
+}
+
+.title-icon.small svg {
+  width: 20px;
+  height: 20px;
+}
+
+.title-icon.danger:hover,
+.title-icon.danger:focus-visible {
+  background: var(--coral);
+}
+
+.card.player-delete {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  width: min(380px, 100%);
+  text-align: center;
+}
+
+.card.player-delete p {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.delete-badge {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: #ffd3dd;
+  color: var(--coral-dark);
+}
+
+.delete-badge svg {
+  width: 28px;
+  height: 28px;
+  fill: currentColor;
+}
+
+.title-icon svg {
+  fill: currentColor;
+}
+
+.title-icon[hidden] {
+  display: none;
+}
+
+.mode-option .avatar {
+  width: 72px;
+  height: 48px;
+  color: var(--ink);
+}
+
+.mode-info {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  color: var(--ink-soft);
+  cursor: help;
+}
+
+.mode-info > svg {
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+}
+
+.mode-info:hover,
+.mode-info:focus-visible {
+  color: var(--coral);
+  outline: none;
+}
+
+.mode-tip {
+  display: none;
+  position: absolute;
+  top: 104px;
+  right: -13px;
+  z-index: 5;
+  width: 216px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 3px 0 rgba(20, 36, 90, 0.28);
+  font: 600 13px/1.35 var(--body);
+  text-align: left;
+  pointer-events: none;
+}
+
+.mode-info:hover .mode-tip,
+.mode-info:focus .mode-tip {
+  display: block;
+}
+
+.tut-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(10, 18, 50, 0.45);
+  color: #fff;
+  cursor: pointer;
+  transition: background 0.15s, transform 0.15s;
+}
+
+.tut-close svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.tut-close:hover,
+.tut-close:focus-visible {
+  background: var(--coral);
+  transform: scale(1.08);
+}
+
+.tutorial-layer {
+  animation: tut-in 0.25s ease-out both;
+}
+
+.tutorial-layer .card {
+  animation: tut-pop 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.tutorial-layer.leaving {
+  animation: tut-out 0.2s ease-in both;
+  pointer-events: none;
+}
+
+@keyframes tut-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes tut-out {
+  to { opacity: 0; }
+}
+
+@keyframes tut-pop {
+  from { transform: translateY(10px) scale(0.97); }
+  to { transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tutorial-layer,
+  .tutorial-layer .card,
+  .tutorial-layer.leaving {
+    animation: none;
+  }
+}
+
+.tut-hud-wrap {
+  display: contents;
+}
+
+.tut-hud-wrap[hidden] {
+  display: none;
+}
+
+.tut-depth {
+  top: 104px;
+  left: 14px;
+  height: 190px;
+  width: 190px;
+  transform: none;
 }

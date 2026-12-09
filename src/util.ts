@@ -22,8 +22,31 @@ export const money = (n: number) => '$' + Math.floor(n).toLocaleString('en-US');
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
+export interface Chop {
+  from: number;
+  full: number;
+}
+
+let chop: Chop | undefined;
+export const setSea = (c?: Chop) => (chop = c);
+
+/** How choppy the sea is at x, from 0 (calm) to 1. */
+export function chopAt(x: number) {
+  if (!chop) return 0;
+  const u = clamp((x - chop.from) / (chop.full - chop.from), 0, 1);
+  return u * u * (3 - 2 * u);
+}
+
+// pointed crests over broad troughs
+const peaked = (phase: number) => 0.64 - Math.abs(Math.cos(phase / 2));
+
+export function swellY(x: number, t: number) {
+  const c = chopAt(x);
+  return c && c * (peaked(x * 0.008 + t * 1.3) * 36 + peaked(x * 0.0165 - t * 1.9) * 22 + Math.sin(x * 0.033 + t * 3) * 3.5);
+}
+
 export function waveY(x: number, t: number) {
-  return Math.sin(x * 0.012 + t * 1.6) * 5 + Math.sin(x * 0.031 - t * 2.2) * 2.5;
+  return Math.sin(x * 0.012 + t * 1.6) * 5 + Math.sin(x * 0.031 - t * 2.2) * 2.5 + swellY(x, t);
 }
 
 export function rrect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number | number[]) {

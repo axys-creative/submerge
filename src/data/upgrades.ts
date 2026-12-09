@@ -18,6 +18,8 @@ export interface UpgradeLevel {
   gain?: string;
   /** What this level costs in battery, shown as a badge in the shop. */
   drain?: string;
+  /** A new ability this level unlocks, shown as a green badge in the shop; `key` is drawn as a keyboard key (not on touch). */
+  perk?: { text: string; key?: string };
   /** Found in the world, not bought; shops hide the upgrade while this is the next level. */
   found?: boolean;
 }
@@ -132,7 +134,7 @@ export const UPGRADES: Record<UpgradeId, UpgradeDef> = {
     stock: [
       { zones: [0], shop: COVE },
       { zones: [2], shop: DOCK },
-      { zones: [4], shop: PIER },
+      { zones: [4], shop: PALM },
     ],
     levels: [
       { name: "Silver Shell", cost: 0, effect: `Safe to ${num(STATS.depthRating[0])} m` },
@@ -192,7 +194,7 @@ export const UPGRADES: Record<UpgradeId, UpgradeDef> = {
   propeller: {
     title: "Propeller",
     blurb:
-      "Sail and swim faster and cover more ocean per charge of air. The ship can always boost with Shift; Twin Blade and up let the sub boost too, burning battery for speed.",
+      "Sail and swim faster and cover more ocean per charge of air. The ship can always boost with Shift. Twin Blade, the first upgrade, unlocks boost for the sub too, burning battery for speed.",
     stock: [
       { zones: [0], shop: GULL },
       { zones: [3], shop: LAST_LIGHT },
@@ -203,6 +205,7 @@ export const UPGRADES: Record<UpgradeId, UpgradeDef> = {
         name: "Twin Blade",
         cost: 300,
         effect: `${times(STATS.speed[1])} speed`,
+        perk: { text: "Sub boost unlocked: boost with", key: "Shift" },
         drain: `Drains the battery ${times(STATS.speed[1] * STATS.driveDrain[1])} faster`,
       },
       {
@@ -289,7 +292,7 @@ export const UPGRADES: Record<UpgradeId, UpgradeDef> = {
     stock: [
       { zones: [2], shop: DOCK },
       { zones: [3], shop: LAST_LIGHT },
-      { zones: [4], shop: PALM },
+      { zones: [4], shop: PIER },
     ],
     levels: [
       { name: "No Sonar", cost: 0, effect: "Nothing detected" },
@@ -339,6 +342,9 @@ export const TRASH_GIFTS: Record<number, "candle" | "radio"> = {
   2: "candle",
   3: "candle",
 };
+
+/** Cash paid with the last free gift, once every zone's gift has been taken. */
+export const CLEANUP_BONUS = 2500;
 
 export const RADIO = {
   name: "Ship Radio",

@@ -3,6 +3,7 @@ import type { SkinId } from '../data/skins';
 import { rrect } from '../util';
 import { drawCameraShark, drawSharkTankBack, drawSharkTankFront, SHARK_EYE, SHARK_LAMP, SHARK_REST_Y, SHARK_SIZE, TANK_HOOK } from './hammerhead';
 import { drawLostSubSkin, LOST_PORTHOLE } from './lostSub';
+import { drawTritonBody, drawTritonDome, TRITON_DOME, TRITON_HOOK, TRITON_LAMP } from './triton';
 import { drawChallenger, challengerPoint, challengerLamp, challengerViewport, challengerWeights, challengerBoomTips, CHALLENGER_GLASS, CHALLENGER_RIM, CHALLENGER_HOOK, CHALLENGER_BASE } from './challenger';
 import { clipOutUlyssesFront, drawUlysses, ULYSSES_SCALE, ULYSSES_WEIGHTS, ULYSSES_DOME, ULYSSES_HOOK, ULYSSES_LAMP, ULYSSES_REAR_LAMP, ULYSSES_REACH } from './ulysses';
 import { bumperShape } from './hullOutline';
@@ -25,6 +26,13 @@ const PLATING: Plating[] = [
 ];
 
 const GLASS = '#A8E1F2';
+
+const BLUE_TANK = { fill: '#2F7FD6', shine: '#8CBFF2', cap: '#1B4F8F', stripe: '#14161B', mark: '#E8EDF5' };
+
+/** The Blue Sub wears one hull, tank and propeller color whatever plating and tank level is owned. */
+const RECOLORS: Partial<Record<SkinId, { plating: Plating; tank: typeof BLUE_TANK; prop: string }>> = {
+  blue: { plating: { body: '#2F7FD6', cabin: '#1B4F8F', band: '#14161B', tower: '#5C9FE6', shade: '#2569B5' }, tank: BLUE_TANK, prop: '#14161B' },
+};
 
 const loadLogo = (url: string) => {
   const img = new Image();
@@ -53,7 +61,7 @@ export const sternStretch = (cargo: number) => STERN_STRETCH[cargo];
 export const LAMP = { x: 30, y: 31 };
 export const REAR_LAMP = { x: -50, y: 26 };
 /** Where the front spotlight sits: the fixed spot, or on the Challenger skin the tip of its upper boom. */
-export const lampFor = (skin: SkinId, pose = 1) => (skin === 'challenger' ? challengerLamp(pose) : skin === 'ulysses' ? ULYSSES_LAMP : skin === 'hammerhead' ? SHARK_LAMP : LAMP);
+export const lampFor = (skin: SkinId, pose = 1) => (skin === 'challenger' ? challengerLamp(pose) : skin === 'ulysses' ? ULYSSES_LAMP : skin === 'hammerhead' ? SHARK_LAMP : skin === 'triton' ? TRITON_LAMP : LAMP);
 export { challengerBoomTips, challengerViewport, challengerWeights };
 /** Where the Challenger skin's bubbles rise from: its base, in the sub's local space. */
 export const challengerBase = (pose: number) => challengerPoint(CHALLENGER_BASE.x, CHALLENGER_BASE.y, pose, false);
@@ -66,24 +74,26 @@ export const GATE_THRUSTER_BUBBLES = { x: 4, y: -22 };
 /** The OceanGate nose's glass sphere: only the part past the flat face at x = 59 shows. */
 const GATE_ORB = { x: 55.4, y: 0, r: 7 };
 /** The capsule skin's small D-shaped viewport in its dome. */
-const CAPSULE_VIEWPORT = { x: 46, y: 0 };
+const CAPSULE_VIEWPORT = { x: 40, y: 0 };
 /** The capsule skin's round viewport in the side of its tube. */
 export const CAPSULE_SIDE_VIEWPORT = { x: -11, y: 0 };
 /** Where the sonar sits on the tower. */
 const SONAR_MOUNT = { x: 17, y: -29 };
 /** Where the OceanGate skin's sonar sits: on the hull's top edge, above the logo near the rear. */
 const GATE_SONAR_MOUNT = { x: -30, y: -22 };
-/** Where the capsule skin's sonar sits: on the flat top of the tube just behind the fairing. */
-const CAPSULE_SONAR_MOUNT = { x: -29, y: -22 };
+/** Where the capsule skin's sonar sits: on the flat top of the tube just ahead of the fairing. */
+const CAPSULE_SONAR_MOUNT = { x: 29, y: -22 };
+/** How far the capsule's top fairing sits ahead of where it was drawn, to leave room for the oxygen tank at the stern. */
+const FAIRING_SHIFT = 6;
 /** The antenna's light. */
 export const ANTENNA = { x: 3, y: -49 };
 /** Where the crane cable attaches: on the antenna's horizontal arm, just behind the light. */
 export const ANCHOR = { x: -4, y: -51 };
 /** The capsule skins have no antenna, so the crane hooks onto the top of the fairing, or of the hull, instead. */
-const ANCHOR_CAPSULE = { x: -4, y: -38 };
+const ANCHOR_CAPSULE = { x: 2, y: -38 };
 const ANCHOR_GATE = { x: -4, y: -26 };
 const ANCHOR_LOST = { x: -4, y: -27 };
-export const anchorFor = (skin: SkinId, pose = 0, lying = true) => (skin === 'challenger' ? challengerPoint(CHALLENGER_HOOK.x, CHALLENGER_HOOK.y, pose, lying) : skin === 'capsule' ? ANCHOR_CAPSULE : skin === 'oceangate' ? ANCHOR_GATE : skin === 'sm13' ? ANCHOR_LOST : skin === 'ulysses' ? ULYSSES_HOOK : skin === 'hammerhead' ? TANK_HOOK : ANCHOR);
+export const anchorFor = (skin: SkinId, pose = 0, lying = true) => (skin === 'challenger' ? challengerPoint(CHALLENGER_HOOK.x, CHALLENGER_HOOK.y, pose, lying) : skin === 'capsule' ? ANCHOR_CAPSULE : skin === 'oceangate' ? ANCHOR_GATE : skin === 'sm13' ? ANCHOR_LOST : skin === 'ulysses' ? ULYSSES_HOOK : skin === 'hammerhead' ? TANK_HOOK : skin === 'triton' ? TRITON_HOOK : ANCHOR);
 
 /** Draws the sub facing right, centered on the origin, about 140 px long. */
 /** Where the two dive weights hang, as x offsets in the sub's local space. */
@@ -276,7 +286,8 @@ function rimShine(ctx: CanvasRenderingContext2D, x: number, y: number, r: number
 }
 
 export function drawSub(ctx: CanvasRenderingContext2D, up: Loadout, t: number, prop: number, alarm = false, weights = false, crush = 0, gear?: AirGear, facing = 1, skin: SkinId = 'standard', pose = 1, lying = false, boom = 1, hatch = 0, shields = up.hull) {
-  const p = PLATING[up.plating];
+  const recolor = RECOLORS[skin];
+  const p = recolor?.plating ?? PLATING[up.plating];
   const capsule = skin === 'capsule';
   const gate = skin === 'oceangate';
   const E = STERN_STRETCH[up.cargo];
@@ -330,6 +341,12 @@ export function drawSub(ctx: CanvasRenderingContext2D, up: Loadout, t: number, p
     ctx.restore();
     return;
   }
+  if (skin === 'triton') {
+    part('glass', () => drawTritonDome(ctx));
+    part('hull', () => drawTritonBody(ctx));
+    ctx.restore();
+    return;
+  }
   if (skin === 'sm13') {
     part('hull', () => drawLostSubSkin(ctx, prop));
     ctx.restore();
@@ -345,16 +362,14 @@ export function drawSub(ctx: CanvasRenderingContext2D, up: Loadout, t: number, p
     ctx.restore();
     return;
   }
-  part('prop', () => rear(() => drawPropeller(ctx, p, prop, up.propeller)));
+  part('prop', () => rear(() => drawPropeller(ctx, p, prop, up.propeller, recolor?.prop)));
   part('battery', () => rear(() => drawBattery(ctx, up.battery, t, p)));
-  if (!capsule) {
-    part('tower', () => drawTower(ctx, p));
-    part('tank', () => rear(() => drawTank(ctx, up.oxygen, p)));
-  }
+  if (!capsule) part('tower', () => drawTower(ctx, p));
+  part('tank', () => rear(() => drawTank(ctx, up.oxygen, p, recolor?.tank)));
 
   part('hull', () => {
     if (capsule) {
-      drawCapsuleHull(ctx, p, E);
+      drawCapsuleHull(ctx, p, E, up.plating, t);
       return;
     }
     ctx.fillStyle = p.body;
@@ -407,25 +422,23 @@ export function drawSub(ctx: CanvasRenderingContext2D, up: Loadout, t: number, p
   part('bumpers', () => drawBumpers(ctx, skin, Math.min(up.hull, shields), E));
   part('lamp', () => drawLamp(ctx, up.light));
   if (up.light === 3) part('rearLamp', () => rear(() => drawRearLamp(ctx)));
-  part('sonar', () => (capsule ? rear(() => drawSonar(ctx, up.sonar, CAPSULE_SONAR_MOUNT, () => CAPSULE_SONAR_MOUNT.y)) : drawSonar(ctx, up.sonar)));
+  part('sonar', () => (capsule ? drawSonar(ctx, up.sonar, CAPSULE_SONAR_MOUNT, () => CAPSULE_SONAR_MOUNT.y) : drawSonar(ctx, up.sonar)));
   if (gear?.scrubbers) part('scrubber', () => rear(() => (capsule ? (ctx.translate(10, 0), drawScrubber(ctx, facing)) : drawScrubber(ctx, facing))));
   if (gear?.electrolysis) part('electro', () => drawElectrolysis(ctx, t, facing));
-  if (gear?.radio) part('radio', () => (capsule && ctx.translate(-2, -4), drawRadioMast(ctx)));
+  if (gear?.radio) part('radio', () => (capsule && ctx.translate(-2, -1), drawRadioMast(ctx)));
   if (gear?.candles || gear?.rack) part('candles', () => drawCandles(ctx, gear.candles));
   ctx.restore();
 }
 
-/** The capsule's body: a white tube with a short tail tapering up to a rounded tip, and a seam where the tail joins. */
-function drawCapsuleHull(ctx: CanvasRenderingContext2D, p: Plating, stretch: number) {
+/** The capsule's body: a white tube with a half-round stern, and a seam where the stern begins. */
+function drawCapsuleHull(ctx: CanvasRenderingContext2D, p: Plating, stretch: number, level: number, t: number) {
   const tube = () => {
     ctx.beginPath();
-    ctx.moveTo(-42 - stretch, -22);
+    ctx.moveTo(-34 - stretch, -22);
     ctx.lineTo(34, -22);
     ctx.lineTo(34, 22);
-    ctx.lineTo(-42 - stretch, 22);
-    ctx.bezierCurveTo(-54 - stretch, 21, -62 - stretch, 12, -66 - stretch, 3);
-    ctx.quadraticCurveTo(-69 - stretch, -6, -64 - stretch, -12);
-    ctx.bezierCurveTo(-58 - stretch, -19, -50 - stretch, -22, -42 - stretch, -22);
+    ctx.lineTo(-34 - stretch, 22);
+    ctx.arc(-34 - stretch, 0, 22, Math.PI / 2, (Math.PI * 3) / 2);
     ctx.closePath();
   };
   ctx.fillStyle = p.body;
@@ -441,14 +454,49 @@ function drawCapsuleHull(ctx: CanvasRenderingContext2D, p: Plating, stretch: num
   ctx.strokeStyle = 'rgba(0,0,0,0.16)';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.moveTo(-42 - stretch, -22);
-  ctx.lineTo(-42 - stretch, 22);
+  ctx.moveTo(-34 - stretch, -22);
+  ctx.lineTo(-34 - stretch, 22);
   ctx.stroke();
+  if (level >= 1) {
+    ctx.strokeStyle = 'rgba(0,0,0,0.12)';
+    ctx.lineWidth = 2;
+    for (const x of level === 1 ? [14] : [14, -47 - stretch]) {
+      ctx.beginPath();
+      ctx.moveTo(x, -22);
+      ctx.lineTo(x, 22);
+      ctx.stroke();
+    }
+  }
+  if (level >= 2) {
+    ctx.fillStyle = 'rgba(0,0,0,0.2)';
+    for (let x = -26 - stretch; x <= 28; x += 9) {
+      for (const y of [-16, 16]) {
+        ctx.beginPath();
+        ctx.arc(x, y, 1.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+  if (level === 3) {
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    for (const y of [-7, 0, 7]) {
+      ctx.beginPath();
+      ctx.arc(-40 - stretch, y, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.shadowColor = p.band;
+    ctx.shadowBlur = 10 + Math.sin(t * 2) * 4;
+    ctx.fillStyle = p.band;
+    rrect(ctx, 22, -3, 8, 5, 2.5);
+    ctx.fill();
+  }
   ctx.restore();
 }
 
 /** The capsule's top fairing with its round opening and nub, and the small side thruster low on the tube. */
 function drawCapsuleFittings(ctx: CanvasRenderingContext2D, p: Plating) {
+  ctx.save();
+  ctx.translate(FAIRING_SHIFT, 0);
   ctx.beginPath();
   ctx.moveTo(-30, -21);
   ctx.lineTo(-29, -28);
@@ -474,8 +522,15 @@ function drawCapsuleFittings(ctx: CanvasRenderingContext2D, p: Plating) {
   ctx.beginPath();
   ctx.arc(11, -27, 2.6, 0, Math.PI * 2);
   ctx.fill();
+  ctx.restore();
 
-  porthole(ctx, CAPSULE_SIDE_VIEWPORT.x, CAPSULE_SIDE_VIEWPORT.y, 8, '#DCE0E5');
+  ctx.fillStyle = '#DCE0E5';
+  capsuleSideWindow(ctx, 11, 5.5);
+  ctx.fill();
+  ctx.fillStyle = GLASS;
+  capsuleSideWindow(ctx, 8, 3.5);
+  ctx.fill();
+  rimShine(ctx, CAPSULE_SIDE_VIEWPORT.x, CAPSULE_SIDE_VIEWPORT.y, 3, Math.PI * 0.4, 2, 0.8);
   ctx.fillStyle = p.shade;
   rrect(ctx, -2, 8, 24, 11, 5);
   ctx.fill();
@@ -628,21 +683,36 @@ function drawCapsuleDome(ctx: CanvasRenderingContext2D, p: Plating) {
   dome();
   ctx.stroke();
   ctx.fillStyle = '#DCE0E5';
-  capsuleViewport(ctx, 8);
+  capsuleViewport(ctx, 5.5);
   ctx.fill();
   ctx.fillStyle = GLASS;
-  capsuleViewport(ctx, 5);
+  capsuleViewport(ctx, 3.5);
   ctx.fill();
-  rimShine(ctx, CAPSULE_VIEWPORT.x - 1, CAPSULE_VIEWPORT.y, 2, Math.PI * 0.4, 2, 0.8);
+  rimShine(ctx, 45, CAPSULE_VIEWPORT.y, 2, Math.PI * 0.4, 2, 0.8);
 }
 
-/** A D with its flat side to the stern; `r` is half its height. */
+/** The capsule's side window: a rectangle whose left and right sides bulge out slightly; `hw` and `hh` are half its width and height. */
+function capsuleSideWindow(ctx: CanvasRenderingContext2D, hw: number, hh: number) {
+  const { x, y } = CAPSULE_SIDE_VIEWPORT;
+  ctx.beginPath();
+  ctx.moveTo(x - hw, y - hh);
+  ctx.lineTo(x + hw, y - hh);
+  ctx.quadraticCurveTo(x + hw + 3, y, x + hw, y + hh);
+  ctx.lineTo(x - hw, y + hh);
+  ctx.quadraticCurveTo(x - hw - 3, y, x - hw, y - hh);
+  ctx.closePath();
+}
+
+/** A long viewport with square corners: its flat back sits 2 px ahead of the dome's seam at x = 34 and its front runs out to the dome's edge; `r` is half its height. */
 function capsuleViewport(ctx: CanvasRenderingContext2D, r: number) {
-  const { x, y } = CAPSULE_VIEWPORT;
-  const back = x + 3 - r;
+  const { y } = CAPSULE_VIEWPORT;
+  const edge = 22;
+  const back = r > 4.5 ? 36 : 39;
+  const a = Math.asin(r / edge);
   ctx.beginPath();
   ctx.moveTo(back, y - r);
-  ctx.arc(x - 1, y, r, -Math.PI / 2, Math.PI / 2);
+  ctx.lineTo(34 + Math.cos(a) * edge, y - r);
+  ctx.arc(34, y, edge, -a, a);
   ctx.lineTo(back, y + r);
   ctx.closePath();
 }
@@ -760,7 +830,7 @@ const PROP_SIZE = [
 /** Where the propeller's rear edge is and how tall it is, which sets where the wake swirl starts and how wide. Skins without the stock propeller get a middling one at the stern. */
 export function propWake(level: number, cargo: number, skin: SkinId) {
   const h = PROP_SIZE[level]?.h ?? 36;
-  if (skin !== 'standard' && skin !== 'capsule') return { x: -72, h: 30 };
+  if (skin !== 'standard' && skin !== 'blue' && skin !== 'capsule') return { x: -72, h: 30 };
   return { x: -60 - (PROP_SIZE[level]?.w ?? 20) - STERN_STRETCH[cargo], h };
 }
 /** How far ahead of center the nose is, for the swirl drawn there on straight climbs and dives. */
@@ -790,8 +860,9 @@ export function drawShipPropeller(ctx: CanvasRenderingContext2D, prop: number, l
   ctx.restore();
 }
 
-function drawPropeller(ctx: CanvasRenderingContext2D, p: Plating, prop: number, level: number) {
-  const { w, h, color, line } = PROP_SIZE[level];
+function drawPropeller(ctx: CanvasRenderingContext2D, p: Plating, prop: number, level: number, tint?: string) {
+  const { w, h, line } = PROP_SIZE[level];
+  const color = tint ?? PROP_SIZE[level].color;
   const x0 = -60 - w;
   ctx.fillStyle = p.band;
   rrect(ctx, -62, -7, 10, 14, 3);
@@ -858,13 +929,13 @@ const TANKS = [
   { fill: '#22252C', shine: '#424858', cap: '#4A505E', stripe: '#F28C28', mark: '#E8EDF5' },
 ];
 
-function drawTank(ctx: CanvasRenderingContext2D, level: number, p: Plating) {
-  drawTankShape(ctx, level, p.band);
+function drawTank(ctx: CanvasRenderingContext2D, level: number, p: Plating, look?: typeof BLUE_TANK) {
+  drawTankShape(ctx, level, p.band, look);
 }
 
 /** One horizontal oxygen tank in the sub's local space, shared with the ship's cargo tanks. */
-export function drawTankShape(ctx: CanvasRenderingContext2D, level: number, band: string) {
-  const tank = TANKS[level];
+export function drawTankShape(ctx: CanvasRenderingContext2D, level: number, band: string, look?: typeof BLUE_TANK) {
+  const tank = look ?? TANKS[level];
   ctx.fillStyle = tank.cap;
   rrect(ctx, -53, -29.5, 5, 6, 2);
   ctx.fill();
@@ -981,11 +1052,21 @@ const CRACKS: [number, number][][] = [
 
 /** Cracks spreading from a point on the front glass; `progress` runs 0 to 1. */
 export function drawGlassCracks(ctx: CanvasRenderingContext2D, progress: number, skin: SkinId = 'standard') {
-  const standard = skin === 'standard';
+  const standard = skin === 'standard' || skin === 'blue';
   ctx.save();
+  if (standard) {
+    ctx.beginPath();
+    ctx.moveTo(32, -20);
+    ctx.lineTo(34, -20);
+    ctx.arc(34, 0, 20, -Math.PI / 2, Math.PI / 2);
+    ctx.lineTo(32, 20);
+    ctx.closePath();
+    ctx.clip();
+  }
   if (standard) ctx.translate(39, 9);
   else if (skin === 'oceangate') ctx.translate(GATE_ORB.x + 3, GATE_ORB.y);
   else if (skin === 'sm13') ctx.translate(LOST_PORTHOLE.x, LOST_PORTHOLE.y);
+  else if (skin === 'triton') ctx.translate(TRITON_DOME.x, TRITON_DOME.y);
   else if (skin === 'ulysses') ctx.translate(ULYSSES_DOME.x, ULYSSES_DOME.y);
   else if (skin === 'hammerhead') ctx.translate(SHARK_EYE.x, SHARK_EYE.y);
   else ctx.translate(CAPSULE_VIEWPORT.x, CAPSULE_VIEWPORT.y);
@@ -1056,17 +1137,16 @@ export function glassGlow(ctx: CanvasRenderingContext2D, amount: number, skin: S
     ctx.restore();
     return;
   }
-  if (skin !== 'standard') {
-    if (skin === 'capsule') capsuleViewport(ctx, 5);
+  if (skin !== 'standard' && skin !== 'blue') {
+    if (skin === 'capsule') capsuleViewport(ctx, 3.5);
     else {
-      const at = skin === 'sm13' ? LOST_PORTHOLE : CAPSULE_VIEWPORT;
+      const at = skin === 'sm13' ? LOST_PORTHOLE : skin === 'triton' ? { x: 0, y: 0 } : CAPSULE_VIEWPORT;
       ctx.beginPath();
       ctx.arc(at.x, at.y, 5, 0, Math.PI * 2);
     }
     ctx.fill();
     if (skin === 'capsule') {
-      ctx.beginPath();
-      ctx.arc(CAPSULE_SIDE_VIEWPORT.x, CAPSULE_SIDE_VIEWPORT.y, 5, 0, Math.PI * 2);
+      capsuleSideWindow(ctx, 8, 3.5);
       ctx.fill();
     }
     ctx.restore();

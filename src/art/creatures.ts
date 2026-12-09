@@ -5,7 +5,7 @@ import { MONSTER_SCALE as MS, MONSTER_TRAIL } from '../config';
 import { leviathanSpine } from '../data/leviathan';
 import { mulberry32 } from '../util';
 import { WHALE_REAR_TOP, WHALE_REAR_BOTTOM, WHALE_TAIL } from './whaleShapes';
-import { FISH_FULL_SPEED, BIGFIN_SCALE, SQUID_SCALE, BLUE_WHALE_SCALE, WHITE_WHALE_SCALE, COLOSSAL_SCALE, GIANT_SCALE, GIANT_TENTACLE, SHARK_LENGTH, SHARK_SCALE, greatWhiteScale, anglerScale, mantaScale, ORCA_SCALE, ORCA_CALF_SCALE, ORCA_TILT, STINGRAY_SCALE, HAMMERHEAD_SCALE, turtleScale, reefFishScale, viperfishScale, shadeOf, SHADE_COUNT, NARWHAL_SCALE, JELLY_SCALE, moonJellyScale, WHALE_SHARK_SCALE, WHALE_SCALE, whalePitch } from '../data/creatures';
+import { FISH_FULL_SPEED, BIGFIN_SCALE, SQUID_SCALE, BLUE_WHALE_SCALE, WHITE_WHALE_SCALE, COLOSSAL_SCALE, GIANT_SCALE, GIANT_TENTACLE, SHARK_LENGTH, SHARK_SCALE, SKIN_SHARK_SCALE, sharkPace, greatWhiteScale, anglerScale, mantaScale, ORCA_SCALE, ORCA_CALF_SCALE, ORCA_TILT, STINGRAY_SCALE, HAMMERHEAD_SCALE, hammerheadSize, turtleScale, reefFishScale, viperfishScale, shadeOf, SHADE_COUNT, NARWHAL_SCALE, JELLY_SCALE, moonJellyScale, WHALE_SHARK_SCALE, WHALE_SCALE, whalePitch } from '../data/creatures';
 
 const FISH = ['#FFB547', '#FF7A6B', '#7BDFF2', '#B9F18C'];
 
@@ -75,8 +75,10 @@ function swimTail(
   ctx.restore();
 }
 
-/** How far a dead anglerfish has flipped belly-up, 0..1. */
-const anglerFlip = (c: Creature) => (c.state === 'dead' ? Math.min(1, c.dying / 1.2) : 0);
+/** How far a dead anglerfish or viperfish has flipped belly-up, 0..1. */
+const deadFlip = (c: Creature) => (c.state === 'dead' ? Math.min(1, c.dying / 1.2) : 0);
+
+const deadFade = (c: Creature) => Math.max(0, Math.min(1, (6 - c.dying) / 2));
 
 /** How bright the lure still is: full while alive, dimming out over about three seconds once dead. */
 export function lureGlow(c: Creature) {
@@ -84,7 +86,7 @@ export function lureGlow(c: Creature) {
 }
 
 export function anglerLure(c: Creature) {
-  const a = Math.PI * anglerFlip(c);
+  const a = Math.PI * deadFlip(c);
   const sc = anglerScale(c.tint);
   const lx = 63 * sc;
   const ly = -23 * sc;
@@ -116,7 +118,10 @@ export function drawCreature(ctx: CanvasRenderingContext2D, c: Creature, part: L
       break;
     case 'viperfish':
       ctx.scale(c.facing, 1);
-      ctx.rotate(Math.max(-0.3, Math.min(0.3, Math.atan2(c.vy, Math.max(Math.abs(c.vx), 25)))));
+      if (c.state === 'dead') {
+        ctx.rotate(Math.PI * deadFlip(c));
+        ctx.globalAlpha = deadFade(c);
+      } else ctx.rotate(Math.max(-0.3, Math.min(0.3, Math.atan2(c.vy, Math.max(Math.abs(c.vx), 25)))));
       viperfish(ctx, c);
       break;
     case 'jelly':
@@ -137,7 +142,8 @@ export function drawCreature(ctx: CanvasRenderingContext2D, c: Creature, part: L
         ctx.scale(gw, gw);
       }
       if (c.kind === 'hammerhead') {
-        ctx.scale(HAMMERHEAD_SCALE, HAMMERHEAD_SCALE);
+        const hs = HAMMERHEAD_SCALE * hammerheadSize(c.tint);
+        ctx.scale(hs, hs);
         hammerhead(ctx, c);
       } else greatWhite(ctx, c);
       break;
@@ -319,6 +325,18 @@ const SPERM_LIGHT: [number, number][][] = [
   ],
 ];
 
+/** The white whale's old marks as start, control and end points: crossed pairs turned differently, parallel rakes, long scrapes and short nicks. */
+const WHITE_WHALE_SCARS = [
+  [-92, -12, -78, -6, -60, 2], [-90, 4, -76, -8, -62, -16],
+  [-30, -24, -18, -14, -6, -2], [-26, -4, -14, -12, 2, -20],
+  [20, -18, 36, -12, 52, -14], [22, -12, 38, -6, 54, -8], [24, -6, 40, 0, 56, -2],
+  [70, -30, 86, -18, 92, 0], [78, -34, 96, -20, 100, -2],
+  [110, -8, 124, -2, 142, -6],
+  [150, -22, 160, -12, 176, -10], [152, -10, 166, -18, 180, -22],
+  [188, -16, 192, -8, 200, -2],
+  [-50, -28, -40, -24, -26, -26], [4, 6, 12, 10, 24, 8], [96, 2, 104, 8, 116, 6],
+  [136, -30, 140, -22, 146, -18], [-110, -14, -104, -8, -98, -6],
+] as const;
 /** A sperm whale about 480 px long, facing right: a huge blocky head, a slim tail stock that curves down, and flukes that sway slowly. */
 function whale(ctx: CanvasRenderingContext2D, c: Creature, white = false) {
   const sway = Math.sin(c.phase * 0.9) * 16;
@@ -436,6 +454,20 @@ function whale(ctx: CanvasRenderingContext2D, c: Creature, white = false) {
   for (let i = 1; i <= 10; i++) ctx.lineTo(...lip(i / 10));
   ctx.stroke();
   ctx.restore();
+
+  if (white) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(80,95,115,0.32)';
+    ctx.lineWidth = 0.8;
+    ctx.lineCap = 'round';
+    for (const [x1, y1, cx, cy, x2, y2] of WHITE_WHALE_SCARS) {
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.quadraticCurveTo(cx, cy, x2, y2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
 
   drawBlowhole(ctx, 203, -29, 15, 2.6, 0.17, white ? 'rgba(60,80,100,0.6)' : 'rgba(8,16,24,0.7)');
   ctx.fillStyle = eye;
@@ -1306,7 +1338,7 @@ function viperfish(ctx: CanvasRenderingContext2D, c: Creature) {
   const k = viperfishScale(c.tint);
   ctx.scale(k, k);
   const [body, back, scales] = VIPER_SHADES[shadeOf(c.tint, SHADE_COUNT.viperfish)];
-  const wave = (d: number) => (REDUCED_MOTION ? 0 : Math.sin(c.phase * 5 - d * 3.6) * 6 * d);
+  const wave = (d: number) => (REDUCED_MOTION || c.state === 'dead' ? 0 : Math.sin(c.phase * 5 - d * 3.6) * 6 * d);
   const spine = VIPER_SPINE.map(([x, y, h], i) => ({ x, y: y + wave(i / (VIPER_SPINE.length - 1)), h }));
   const tail = spine[spine.length - 1];
   const poly = (pts: [number, number][]) => {
@@ -1409,11 +1441,6 @@ function viperfish(ctx: CanvasRenderingContext2D, c: Creature) {
   ctx.arc(tip.x, tip.y, 7, 0, Math.PI * 2);
   ctx.fill();
   ctx.globalAlpha = 1;
-
-  // mouth gape, behind both jaws
-  ctx.fillStyle = '#4A141C';
-  poly([[74, 2], [112, -3], [108, 20], [80, 14]]);
-  ctx.fill();
 
   // skull and upper jaw
   ctx.fillStyle = body;
@@ -2493,7 +2520,7 @@ function sharkRig(ctx: CanvasRenderingContext2D, c: Creature, map: (x: number, y
   const chasing = c.state === 'chase';
   ctx.scale(1 / SHARK_LENGTH, 1);
   const m = 0.1325;
-  const speed = chasing ? SHARK_TAIL_SPEED * 1.7 : SHARK_TAIL_SPEED;
+  const speed = (chasing ? SHARK_TAIL_SPEED * 1.7 : SHARK_TAIL_SPEED) * sharkPace(c.tint);
   const sway = (x: number) => {
     const d = Math.min(1, Math.max(0, (x - 500) / 1250));
     return REDUCED_MOTION ? 0 : Math.sin(c.phase * speed - d * TAIL_PHASE_STEP) * d * d * SHARK_BODY_SWAY;
@@ -2558,6 +2585,13 @@ const GREAT_WHITE_LOOKS = [
   { fin: '#506C88', finFar: '#3F566E', shade: ['#5F7C98', '#6E8CA8', '#62819D'], tail: '#6A88A4' },
   { fin: '#5B6B7C', finFar: '#495664', shade: ['#6B7F92', '#7A8FA4', '#6F8498'], tail: '#78899A' },
   { fin: '#4E6A78', finFar: '#3C5360', shade: ['#5B7A88', '#6A8896', '#5F7F8D'], tail: '#6A8794' },
+];
+
+/** Curved scratches as start, control and end points in reference px: two crossed pairs turned differently, and two singles, on the biggest great whites. */
+const GREAT_WHITE_SCARS = [
+  [676, 378, 722, 384, 764, 414], [698, 436, 730, 394, 742, 352],
+  [472, 344, 492, 372, 512, 416], [452, 398, 488, 372, 528, 360],
+  [880, 394, 918, 366, 956, 376], [330, 410, 354, 424, 372, 452],
 ];
 
 function greatWhite(ctx: CanvasRenderingContext2D, c: Creature) {
@@ -2625,6 +2659,22 @@ function greatWhite(ctx: CanvasRenderingContext2D, c: Creature) {
       ctx.moveTo(...P(x, ty(388)));
       ctx.quadraticCurveTo(...P(x - 8, ty(435)), ...P(x, ty(482)));
       ctx.stroke();
+    }
+
+    if (Math.floor(c.tint * 3) % 3 === 2) {
+      ctx.save();
+      body();
+      ctx.clip();
+      ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+      ctx.lineWidth = 0.9;
+      ctx.lineCap = 'round';
+      for (const [x1, y1, cx, cy, x2, y2] of GREAT_WHITE_SCARS) {
+        ctx.beginPath();
+        ctx.moveTo(...P(x1, ty(y1)));
+        ctx.quadraticCurveTo(...P(cx, ty(cy)), ...P(x2, ty(y2)));
+        ctx.stroke();
+      }
+      ctx.restore();
     }
 
     const [ex, ey] = P(106, ty(409));
@@ -2695,10 +2745,17 @@ function greatWhite(ctx: CanvasRenderingContext2D, c: Creature) {
   piece([[213, -300], [2000, -300], [2000, 900], [213, 900]]);
 }
 
+/** Hammerhead shades by third of the tint: a touch lighter, the usual grey (also the skin's), and a touch darker. */
+const HAMMERHEAD_LOOKS = [
+  { fin: '#7C8196', finFar: '#686D81', back: '#9399AE', mid: '#9DA3B6', low: '#989EB3' },
+  { fin: '#6E7388', finFar: '#5A5F73', back: '#848AA0', mid: '#8E94A8', low: '#8A90A5' },
+  { fin: '#606579', finFar: '#4E5367', back: '#757B92', mid: '#7E8499', low: '#7B8196' },
+];
+
 function hammerhead(ctx: CanvasRenderingContext2D, c: Creature) {
   const { chasing, m, P, poly, smooth, tail, outline } = sharkRig(ctx, c, (x, y) => [1770 - x, y - 40]);
-  const fin = '#6E7388';
-  const finFar = '#5A5F73';
+  const look = HAMMERHEAD_LOOKS[Math.floor(c.tint * 3) % 3];
+  const { fin, finFar } = look;
   const belly = '#EAF0F7';
 
   const dorsal = () => poly([[1062, 325], [1075, 250], [1082, 190], [1100, 170], [1140, 178], [1190, 225], [1240, 290], [1290, 328], [1180, 340], [1100, 335]]);
@@ -2722,9 +2779,9 @@ function hammerhead(ctx: CanvasRenderingContext2D, c: Creature) {
   ctx.fill();
 
   const shade = ctx.createLinearGradient(0, P(0, 170)[1], 0, P(0, 635)[1]);
-  shade.addColorStop(0, '#848AA0');
-  shade.addColorStop(0.4, '#8E94A8');
-  shade.addColorStop(1, '#8A90A5');
+  shade.addColorStop(0, look.back);
+  shade.addColorStop(0.4, look.mid);
+  shade.addColorStop(1, look.low);
   ctx.fillStyle = shade;
   body();
   ctx.fill();
@@ -2736,7 +2793,53 @@ function hammerhead(ctx: CanvasRenderingContext2D, c: Creature) {
   ctx.fill();
   ctx.restore();
 
-  tail('#8A90A5', belly);
+  tail(look.low, belly);
+
+  if (Math.floor(c.tint * 3) % 3 === 2) {
+    const lag = c.phase * 2;
+    const pts: [number, number][] = [];
+    for (let x = 1286; x > 1068; x -= 24) pts.push(P(x, 322 - ((1286 - x) / 218) * 4));
+    for (let i = 0; i <= 9; i++) {
+      const wave = REDUCED_MOTION ? 0 : Math.sin(lag - i * 0.7) * i * 3.5;
+      pts.push(P(1068 - i * 34, 316 + i * i * 0.5 + wave));
+    }
+    const rope = (path: [number, number][]) => {
+      const line = () => {
+        ctx.beginPath();
+        path.forEach((q, i) => (i ? ctx.lineTo(...q) : ctx.moveTo(...q)));
+      };
+      ctx.lineCap = 'butt';
+      ctx.strokeStyle = '#3A2A1C';
+      ctx.lineWidth = 2.6;
+      line();
+      ctx.stroke();
+      ctx.strokeStyle = '#7A5C3C';
+      ctx.setLineDash([0.9, 1.5]);
+      line();
+      ctx.stroke();
+      ctx.setLineDash([]);
+    };
+    rope(pts);
+    rope([P(1256, 306), P(1160, 300), P(1070, 290)]);
+    ctx.lineCap = 'round';
+    const [ex, ey] = pts[pts.length - 1];
+    const [px, py] = pts[pts.length - 2];
+    const dir = Math.atan2(ey - py, ex - px);
+    ctx.strokeStyle = '#5A4430';
+    ctx.lineWidth = 0.5;
+    for (let k = -2; k <= 2; k++) {
+      const a = dir + k * 0.32 + (REDUCED_MOTION ? 0 : Math.sin(lag * 1.3 + k) * 0.15);
+      ctx.beginPath();
+      ctx.moveTo(ex, ey);
+      ctx.lineTo(ex + Math.cos(a) * (3.2 + (k % 2 ? 0.8 : 0)), ey + Math.sin(a) * (3.2 + (k % 2 ? 0.8 : 0)));
+      ctx.stroke();
+    }
+    const [kx, ky] = pts[0];
+    ctx.fillStyle = '#3A2A1C';
+    ctx.beginPath();
+    ctx.arc(kx, ky, 1.9, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   ctx.fillStyle = finFar;
   anal();
@@ -2787,13 +2890,26 @@ function hammerhead(ctx: CanvasRenderingContext2D, c: Creature) {
   ctx.fill();
 }
 
+/** How far the shark's body sways sideways at `x` in its skin's local space, and which way it slopes there, so things strapped on can follow it. */
+export function hammerheadSway(phase: number, size: number, x: number, chasing = false) {
+  if (REDUCED_MOTION) return { y: 0, angle: 0 };
+  const m = 0.1325;
+  const k = SKIN_SHARK_SCALE * size * HAMMERHEAD_SCALE;
+  const speed = chasing ? SHARK_TAIL_SPEED * 1.7 : SHARK_TAIL_SPEED;
+  const at = (lx: number) => {
+    const d = Math.min(1, Math.max(0, (1770 - (885 + lx / (m * k)) - 500) / 1250));
+    return Math.sin(phase * speed - d * TAIL_PHASE_STEP) * d * d * SHARK_BODY_SWAY * m * k;
+  };
+  return { y: at(x), angle: Math.atan2(at(x + 1) - at(x - 1), 2) };
+}
+
 /** The hammerhead creature's own drawing as the player's skin, facing right and centered on the origin; `phase` drives the tail and `chasing` opens the mouth. */
 export function drawHammerheadSkin(ctx: CanvasRenderingContext2D, phase: number, size: number, chasing = false) {
-  const c = { kind: 'hammerhead', x: 0, y: 0, vx: 0, vy: 0, facing: 1, state: chasing ? 'chase' : 'idle', phase, tint: 0 } as Creature;
+  const c = { kind: 'hammerhead', x: 0, y: 0, vx: 0, vy: 0, facing: 1, state: chasing ? 'chase' : 'idle', phase: phase / sharkPace(0.5), tint: 0.5 } as Creature;
   ctx.save();
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
-  ctx.scale(SHARK_LENGTH * SHARK_SCALE * size, SHARK_SCALE * size);
+  ctx.scale(SHARK_LENGTH * SKIN_SHARK_SCALE * size, SKIN_SHARK_SCALE * size);
   ctx.scale(HAMMERHEAD_SCALE, HAMMERHEAD_SCALE);
   hammerhead(ctx, c);
   ctx.restore();
@@ -2965,8 +3081,8 @@ function angler(ctx: CanvasRenderingContext2D, c: Creature) {
   const dead = c.state === 'dead';
   const sc = anglerScale(c.tint);
   ctx.scale(sc, sc);
-  ctx.rotate(Math.PI * anglerFlip(c));
-  if (dead) ctx.globalAlpha = Math.max(0, Math.min(1, (6 - c.dying) / 2));
+  ctx.rotate(Math.PI * deadFlip(c));
+  if (dead) ctx.globalAlpha = deadFade(c);
   const k = 0.085;
   const P = (x: number, y: number): [number, number] => [(860 - x) * k, (y - 500) * k];
   const poly = (pts: [number, number][]) => {

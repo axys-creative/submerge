@@ -38,12 +38,20 @@ export interface CreatureDef {
 
 /** Sharks are drawn this many times longer than their base design, and then this much bigger overall. */
 export const SHARK_LENGTH = 1.5;
-export const SHARK_SCALE = 0.9;
+export const SHARK_SCALE = 0.81;
+/** The hammerhead skin keeps the creatures' old size. */
+export const SKIN_SHARK_SCALE = 0.9;
 /** Great whites come in three sizes, the smallest a quarter bigger than the hammerhead, picked by the same third of the tint as their color. */
 export const GREAT_WHITE_SCALES = [1.25, 1.35, 1.45];
 export const greatWhiteScale = (tint: number) => GREAT_WHITE_SCALES[Math.floor(tint * 3) % 3];
 const GREAT_WHITE_MAX = GREAT_WHITE_SCALES[GREAT_WHITE_SCALES.length - 1];
 export const HAMMERHEAD_SCALE = 0.9;
+/** Hammerheads come in three sizes, the middle one the usual size, picked by the same third of the tint as other animals' sizes. */
+export const HAMMERHEAD_SIZES = [0.85, 1, 1.15];
+export const hammerheadSize = (tint: number) => HAMMERHEAD_SIZES[Math.floor(tint * 3) % 3];
+/** The bigger the shark, the slower it swims: the smallest third of the tint keeps full speed, the middle is 10% slower and the biggest 20%. */
+export const sharkPace = (tint: number) => 1 - 0.1 * (Math.floor(tint * 3) % 3);
+const HAMMERHEAD_MAX = HAMMERHEAD_SIZES[HAMMERHEAD_SIZES.length - 1];
 /** Sea turtles come in three sizes, picked by the same third of the tint as their color. */
 export const TURTLE_SCALES = [0.75, 0.85, 0.95];
 export const turtleScale = (tint: number) => TURTLE_SCALES[Math.floor(tint * 3) % 3];
@@ -163,11 +171,11 @@ export const CREATURES: Record<CreatureKind, CreatureDef> = {
   fish: { name: "Fish", radius: 10, harmful: false },
   bluetang: { name: "Blue Tang", radius: 8.4, harmful: false },
   clownfish: { name: "Clownfish", radius: 7.2, harmful: false },
-  viperfish: { name: "Viperfish", radius: 12, harmful: false },
+  viperfish: { name: "Viperfish", radius: 12, harmful: true },
   jelly: { name: "Jellyfish", radius: 16 * JELLY_SCALE, harmful: false },
   moonjelly: { name: "Moon Jelly", radius: 18 * MOON_JELLY_MAX, harmful: false },
   shark: { name: "Great White Shark", radius: 30 * SHARK_SCALE * GREAT_WHITE_MAX, harmful: true },
-  hammerhead: { name: "Hammerhead Shark", radius: 32 * SHARK_SCALE * HAMMERHEAD_SCALE, harmful: true },
+  hammerhead: { name: "Hammerhead Shark", radius: 32 * SHARK_SCALE * HAMMERHEAD_SCALE * HAMMERHEAD_MAX, harmful: true },
   squid: { name: "Squid", radius: 32 * SQUID_SCALE, harmful: true },
   angler: { name: "Anglerfish", radius: 21 * ANGLER_MAX, harmful: true },
   stingray: { name: "Stingray", radius: 26 * STINGRAY_SCALE, harmful: false },
@@ -233,7 +241,7 @@ export const CREATURE_EXTENT: Record<CreatureKind, number> = {
   jelly: 70 * JELLY_SCALE,
   moonjelly: 110 * MOON_JELLY_MAX,
   shark: 110 * SHARK_LENGTH * SHARK_SCALE * GREAT_WHITE_MAX,
-  hammerhead: 110 * SHARK_LENGTH * SHARK_SCALE * HAMMERHEAD_SCALE,
+  hammerhead: 110 * SHARK_LENGTH * SHARK_SCALE * HAMMERHEAD_SCALE * HAMMERHEAD_MAX,
   squid: 140 * SQUID_SCALE,
   angler: 80 * ANGLER_MAX,
   orca: 215 * ORCA_SCALE,
@@ -265,11 +273,23 @@ export const whalePitch = (c: { vx: number; vy: number }) =>
   );
 
 /** A creature's own collision radius: turtles vary in size, every other kind has one radius. */
+export type SonarDot = "medium" | "large";
+const SONAR_DOTS: Partial<Record<CreatureKind, SonarDot>> = {
+  orca: "medium",
+  whale: "large",
+  whitewhale: "large",
+  bluewhale: "large",
+  whaleshark: "large",
+};
+export const sonarDot = (kind: CreatureKind) => SONAR_DOTS[kind];
+
 export const creatureRadius = (c: { kind: CreatureKind; tint: number }) =>
   c.kind === "turtle"
     ? 26 * turtleScale(c.tint)
     : c.kind === "moonjelly"
       ? 18 * moonJellyScale(c.tint)
+      : c.kind === "hammerhead"
+      ? 32 * SHARK_SCALE * HAMMERHEAD_SCALE * hammerheadSize(c.tint)
       : c.kind === "shark"
       ? 30 * SHARK_SCALE * greatWhiteScale(c.tint)
       : c.kind === "manta"

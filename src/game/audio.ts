@@ -45,8 +45,40 @@ const FILES = {
   portal1: ["sound-portal-1.m4a"],
   portal2: ["sound-portal-2.m4a"],
   portal3: ["sound-portal-3.m4a"],
-  shopDoor: ["sound-store-entry-leave.m4a"],
-  sell: ["sound-store-selling-items.m4a"],
+  shopDoor: ["sound-shop-entry-leave.m4a"],
+  sell: ["sound-shop-selling-items.m4a"],
+  man1Greet1: ["sound-shop-man-1-greet-1.m4a"],
+  man1Greet2: ["sound-shop-man-1-greet-2.m4a"],
+  man1Bye1: ["sound-shop-man-1-bye-1.m4a"],
+  man1Bye2: ["sound-shop-man-1-bye-2.m4a"],
+  man1Bye3: ["sound-shop-man-1-bye-3.m4a"],
+  man2Greet1: ["sound-shop-man-2-greet-1.m4a"],
+  man2Bye1: ["sound-shop-man-2-bye-1.m4a"],
+  man3Greet1: ["sound-shop-man-3-greet-1.m4a"],
+  man3Greet2: ["sound-shop-man-3-greet-2.m4a"],
+  man3Bye1: ["sound-shop-man-3-bye-1.m4a"],
+  man3Bye2: ["sound-shop-man-3-bye-2.m4a"],
+  woman1Greet1: ["sound-shop-woman-1-greet-1.m4a"],
+  woman1Greet2: ["sound-shop-woman-1-greet-2.m4a"],
+  woman1Greet3: ["sound-shop-woman-1-greet-3.m4a"],
+  woman1Bye1: ["sound-shop-woman-1-bye-1.m4a"],
+  woman1Bye2: ["sound-shop-woman-1-bye-2.m4a"],
+  woman1Bye3: ["sound-shop-woman-1-bye-3.m4a"],
+  woman2Greet1: ["sound-shop-woman-2-greet-1.m4a"],
+  woman2Greet2: ["sound-shop-woman-2-greet-2.m4a"],
+  woman2Return: ["sound-shop-woman-2-greet-return.m4a"],
+  woman2Bye1: ["sound-shop-woman-2-bye-1.m4a"],
+  woman2Bye2: ["sound-shop-woman-2-bye-2.m4a"],
+  woman2Bye3: ["sound-shop-woman-2-bye-3.m4a"],
+  man1Buy1: ["sound-shop-man-1-purchase-1.m4a"],
+  man1Buy2: ["sound-shop-man-1-purchase-2.m4a"],
+  man1Buy3: ["sound-shop-man-1-purchase-3.m4a"],
+  man2Buy1: ["sound-shop-man-2-purchase-1.m4a"],
+  man3Buy1: ["sound-shop-man-3-purchase-1.m4a"],
+  man3Buy2: ["sound-shop-man-3-purchase-2.m4a"],
+  woman2Buy1: ["sound-shop-woman-2-purchase-1.m4a"],
+  woman2Buy2: ["sound-shop-woman-2-purchase-2.m4a"],
+  ukulele: ["sound-shop-ukulele.m4a"],
   radioSwitch: ["sound-switch.m4a"],
   radio: ["sound-radio.m4a"],
   rudders: ["sound-manual-rudders.m4a"],
@@ -58,9 +90,31 @@ const FILES = {
 
 const ZEN_TRACKS = ["sound-zen-track-1.m4a", "sound-zen-track-2.m4a", "sound-zen-track-3.m4a"];
 const ZEN_VOLUME = 0.8;
+/** How loud everything but the shop's own sounds stays inside a shop. */
+const SHOP_DUCK = 0.25;
 export const ZEN_BARS = 5;
 
 type Sound = keyof typeof FILES;
+/** Not ducked in a shop, along with every `sound-shop-*` file: purchases and button clicks. */
+/** Which voiced owner a keeper is; the ukulele player (no id) is man 1, and keepers not listed have no voice yet. */
+const KEEPER_VOICE: Record<string, string> = {
+  aloha: "man2",
+  blueshirt: "man2",
+  mustache: "man3",
+  curls: "woman1",
+  redcurls: "woman1",
+  violet: "woman2",
+  blonde: "woman2",
+};
+/** Each owner's lines for each moment, taken in turn; `back` joins the greetings on a shop the player has been to before. */
+const KEEPER_VOICES: Record<string, { greet: Sound[]; back?: Sound[]; bye: Sound[]; buy?: Sound[]; strum?: boolean }> = {
+  man1: { greet: ["man1Greet1", "man1Greet2"], bye: ["man1Bye1", "man1Bye2", "man1Bye3"], buy: ["man1Buy1", "man1Buy2", "man1Buy3"], strum: true },
+  man2: { greet: ["man2Greet1"], bye: ["man2Bye1"], buy: ["man2Buy1"] },
+  man3: { greet: ["man3Greet1", "man3Greet2"], bye: ["man3Bye1", "man3Bye2"], buy: ["man3Buy1", "man3Buy2"] },
+  woman1: { greet: ["woman1Greet1", "woman1Greet2", "woman1Greet3"], bye: ["woman1Bye1", "woman1Bye2", "woman1Bye3"] },
+  woman2: { greet: ["woman2Greet1", "woman2Greet2"], back: ["woman2Return"], bye: ["woman2Bye1", "woman2Bye2", "woman2Bye3"], buy: ["woman2Buy1", "woman2Buy2"] },
+};
+const SHOP_KEPT: Sound[] = ["chime1", "menuTick", "invalid"];
 type Scene = "surface" | "dive";
 
 const KEY = "submerge.audio.v2";
@@ -112,6 +166,38 @@ const VOLUME: Record<Sound, number> = {
   portal3: 0.5,
   shopDoor: 0.25,
   sell: 0.5,
+  man1Greet1: 0.5,
+  man1Greet2: 0.5,
+  man1Bye1: 0.55,
+  man1Bye2: 0.5,
+  man1Bye3: 0.5,
+  man2Greet1: 0.5,
+  man2Bye1: 0.45,
+  man3Greet1: 0.35,
+  man3Greet2: 0.35,
+  man3Bye1: 0.35,
+  man3Bye2: 0.35,
+  woman1Greet1: 0.55,
+  woman1Greet2: 0.6,
+  woman1Greet3: 0.45,
+  woman1Bye1: 0.9,
+  woman1Bye2: 0.25,
+  woman1Bye3: 0.25,
+  woman2Greet1: 1.35,
+  woman2Greet2: 1.27,
+  woman2Return: 1.5,
+  woman2Bye1: 1.95,
+  woman2Bye2: 1.95,
+  woman2Bye3: 2.7,
+  man1Buy1: 0.5,
+  man1Buy2: 0.5,
+  man1Buy3: 0.5,
+  man2Buy1: 0.45,
+  man3Buy1: 0.4,
+  man3Buy2: 0.4,
+  woman2Buy1: 1.95,
+  woman2Buy2: 3.3,
+  ukulele: 2,
   radioSwitch: 0.5,
   radio: 0.5,
   rudders: 0.7,
@@ -228,6 +314,10 @@ export class AudioManager {
   private rigLoops = new Map<Sound, { gain: GainNode; pan: StereoPannerNode }>();
   private rigReveal: GainNode | null = null;
   private rigRevealBus: GainNode | null = null;
+  private backdrop: GainNode | null = null;
+  private shopBus: GainNode | null = null;
+  private inShop = false;
+  private lineTurn = new Map<string, number>();
   private rigRevealDue = false;
   private rigRevealed = false;
   /** Seconds spent in the oil rig's area, or -1 outside it. */
@@ -359,7 +449,7 @@ export class AudioManager {
     this.zenAnalyser = this.ctx.createAnalyser();
     this.zenAnalyser.fftSize = 256;
     this.zenData = new Uint8Array(this.zenAnalyser.frequencyBinCount);
-    this.ctx.createMediaElementSource(el).connect(this.zenBus).connect(this.zenAnalyser).connect(this.out);
+    this.ctx.createMediaElementSource(el).connect(this.zenBus).connect(this.zenAnalyser).connect(this.backdrop!);
     this.applyZen();
   }
 
@@ -657,9 +747,15 @@ export class AudioManager {
     } catch {}
   }
 
+  setShopDuck(on: boolean) {
+    this.inShop = on;
+    if (this.ctx) this.backdrop?.gain.setTargetAtTime(on ? SHOP_DUCK : 1, this.ctx.currentTime, 0.15);
+  }
+
   private applyMaster() {
     if (this.out) this.out.gain.value = this.muted ? 0 : 1;
     if (this.master) this.master.gain.value = this.volume;
+    if (this.shopBus) this.shopBus.gain.value = this.volume;
     if (this.rigRevealBus) this.rigRevealBus.gain.value = this.volume / DEFAULT_VOLUME;
     if (this.musicBus)
       this.musicBus.gain.value = this.musicOff || this.zenPlaying ? 0 : this.musicVolume * VOLUME.music;
@@ -718,7 +814,8 @@ export class AudioManager {
       panner.pan.value = pan;
       tail = tail.connect(panner);
     }
-    tail.connect(this.master);
+    const kept = FILES[name][0].startsWith("sound-shop") || SHOP_KEPT.includes(name);
+    tail.connect(kept ? this.shopBus! : this.master);
     const bounce = echo && this.echo();
     if (bounce) tail.connect(bounce);
     const voices = this.voices.get(name) ?? new Set<AudioBufferSourceNode>();
@@ -753,6 +850,44 @@ export class AudioManager {
     this.play("radio", 1, 0, 1.5, this.buffers.get("radioSwitch")?.duration ?? 0);
   }
 
+  /** A shop owner's hello a second after the door, then the ukulele player's strum. */
+  shopGreet(keeper?: string, returning = false) {
+    const voice = KEEPER_VOICE[keeper ?? ""] ?? (keeper ? "" : "man1");
+    const line = this.nextLine(voice, returning && KEEPER_VOICES[voice]?.back ? "back" : "greet");
+    if (!line) return;
+    this.play(line, 1, 0, 1, 1);
+    if (KEEPER_VOICES[voice].strum) this.play("ukulele", 1, 0, 1, 1 + (this.buffers.get(line)?.duration ?? 0) + 0.5);
+  }
+
+  shopBye(keeper?: string) {
+    const line = this.nextLine(KEEPER_VOICE[keeper ?? ""] ?? (keeper ? "" : "man1"), "bye");
+    if (line) this.play(line);
+  }
+
+  /** The owner's thanks for a purchase, over any greeting still going. */
+  shopBuy(keeper?: string) {
+    const line = this.nextLine(KEEPER_VOICE[keeper ?? ""] ?? (keeper ? "" : "man1"), "buy");
+    if (!line) return;
+    this.stopShopGreeting(false);
+    this.play(line, 1, 0, 1, 0.2);
+  }
+
+  /** Cuts off a greeting that has not finished, when the player leaves early. */
+  stopShopGreeting(strum = true) {
+    for (const lines of Object.values(KEEPER_VOICES)) for (const name of [...lines.greet, ...(lines.back ?? [])]) this.stop(name);
+    if (strum) this.stop("ukulele");
+  }
+
+  private nextLine(voice: string, kind: "greet" | "back" | "bye" | "buy") {
+    const v = KEEPER_VOICES[voice];
+    const lines = kind === "back" ? [...v.greet, ...v.back!] : v?.[kind];
+    if (!lines?.length) return undefined;
+    const key = `${voice}${kind}`;
+    const n = this.lineTurn.get(key) ?? 0;
+    this.lineTurn.set(key, n + 1);
+    return lines[n % lines.length];
+  }
+
   stop(name: Sound) {
     for (const src of this.voices.get(name) ?? []) src.stop();
   }
@@ -764,12 +899,17 @@ export class AudioManager {
       this.ctx = new AudioContext();
       this.out = this.ctx.createGain();
       this.out.connect(this.ctx.destination);
+      this.backdrop = this.ctx.createGain();
+      this.backdrop.gain.value = this.inShop ? SHOP_DUCK : 1;
+      this.backdrop.connect(this.out);
+      this.shopBus = this.ctx.createGain();
+      this.shopBus.connect(this.out);
       this.master = this.ctx.createGain();
-      this.master.connect(this.out);
+      this.master.connect(this.backdrop);
       this.rigRevealBus = this.ctx.createGain();
-      this.rigRevealBus.connect(this.out);
+      this.rigRevealBus.connect(this.backdrop);
       this.musicBus = this.ctx.createGain();
-      this.musicBus.connect(this.out);
+      this.musicBus.connect(this.backdrop);
       this.applyMaster();
       await this.ctx.resume();
       await Promise.all((Object.keys(FILES) as Sound[]).filter((n) => !LATE.includes(n)).map((n) => this.load(n)));

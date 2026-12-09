@@ -1,4 +1,4 @@
-import { drawHammerheadSkin } from './creatures';
+import { drawHammerheadSkin, hammerheadSway } from './creatures';
 
 /** How big the hammerhead creature's drawing is as the player's skin: about 150 px long. */
 export const SHARK_SIZE = 0.75;
@@ -164,6 +164,10 @@ const STRAP = { x: -6, top: -6.4, bottom: 7.4 };
 export function drawCameraShark(ctx: CanvasRenderingContext2D, phase: number, chasing = false) {
   drawHammerheadSkin(ctx, phase, SHARK_SIZE, chasing);
   ctx.save();
+  const sway = hammerheadSway(phase, SHARK_SIZE, STRAP.x * GROW, chasing);
+  ctx.translate(STRAP.x * GROW, sway.y);
+  ctx.rotate(sway.angle);
+  ctx.translate(-STRAP.x * GROW, 0);
   ctx.scale(GROW, GROW);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';

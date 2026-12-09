@@ -58,8 +58,10 @@ function foundItem(kind: ItemKind): string[] {
     (kind === 'idol' && z.caveIdol) || (z.caves ?? []).some((c) =>
       c.passages.some((p) => {
         if (!p.loot) return false;
+        const deepest = Math.max(...p.pts.map((q) => q[1]));
+        if (kind === 'coin' && deepest > COIN_CAVE_LIMIT) return false;
         if (p.kinds) return p.kinds.includes(kind);
-        const depth = Math.min(Math.max(...p.pts.map((q) => q[1])), 890);
+        const depth = Math.min(deepest, 890);
         const w = d.caveWeight ?? d.weight;
         return allowed(n, true) && w > 0 && !d.wreckOnly && (d.treasure || false) && (!!d.caveWeight || (depth >= d.minDepth && depth <= d.maxDepth));
       }),
@@ -86,11 +88,13 @@ const FLOOR_SOFTNESS = 25;
 /** Closest two surface items may spawn to each other, in px. */
 const CORAL_SPACING = 150;
 const ITEM_SPACING = 160;
-/** The most grown-in seaweed and shells lying in a zone at once. */
-const EXTRA_CAP = 3;
 /** Loot slot numbers: cave loot takes 0 and up, then floor items and wreck chests start here. */
 export const FLOOR_SLOT = 100;
 export const CHEST_SLOT = 500;
+/** Share of randomly rolled gold coins that are laid; the rest leave their spot empty, so nothing pricier takes their place. */
+const COIN_KEEP = 0.6;
+/** Caves deeper than this (m) never hold gold coins on their own, only beside a chest. */
+const COIN_CAVE_LIMIT = 1200;
 const CAVE_COIN_SLOT = 300;
 const WRECK_COIN_SLOT = 800;
 const CAVE_IDOL_SLOT = 400;
@@ -161,8 +165,6 @@ export interface ItemInst {
   wreck: number;
   /** Cargo lost in a wreck, which can be taken back from where the sub sank. */
   salvage?: boolean;
-  /** Seaweed or a shell that grew in while the player was in the zone; it is not part of the zone's saved loot. */
-  extra?: boolean;
   /** Which of the zone's fixed trash spots this is, for junk that never respawns. */
   trash?: number;
   /** Which of the zone's loot slots this is; once taken it never comes back. */
@@ -267,11 +269,12 @@ export interface Creature {
   free?: boolean;
   /** One of the Easter egg pair; the clownfish has the blue tang it follows as `lead`. */
   duo?: { lead?: Creature };
+  range?: [number, number];
   /** Limits a catalog crab's walk to this x range. */
   beat?: [number, number];
   /** An orca that was bumped and is hunting the sub. */
   hunt?: boolean;
-  /** Seconds since the creature died (anglerfish only). */
+  /** Seconds since the creature died (anglerfish and viperfish only). */
   dying: number;
   timer: number;
   phase: number;
@@ -313,6 +316,8 @@ export interface Deco {
 export class World {
   readonly def: ZoneDef;
   readonly width: number;
+  /** Set each frame by the game: viperfish rise to shallower water after dark. */
+  night = false;
   private readonly layoutWidth: number;
   /** Deepest point of the sea floor and of any tunnel or cavern. */
   readonly maxFloor: number;
@@ -333,6 +338,7 @@ export class World {
   readonly caveBlobs: CaveBlob[] = [];
   private readonly rng: Rng;
   private readonly lootRng: Rng;
+  private readonly lootSeed: number;
   private readonly coinRng: Rng;
   /** The zone's passages with this visit's random shifts applied. */
   private passages: CavePassage[] = [];
@@ -394,7 +400,8 @@ export class World {
     const layout = mulberry32(index * 9973 + 17);
     this.shape = [layout(), layout(), layout(), layout()].map((v) => v * 100);
     this.rng = mulberry32((Date.now() ^ (index * 7919)) >>> 0);
-    this.lootRng = mulberry32((lootSeed ^ (index * 7919)) >>> 0);
+    this.lootSeed = (lootSeed ^ (index * 7919)) >>> 0;
+    this.lootRng = mulberry32(this.lootSeed);
     this.coinRng = mulberry32((lootSeed ^ (index * 104729)) >>> 0);
 
     this.buildCave();
@@ -429,7 +436,7 @@ export class World {
         if (kind === 'chest' && it.alive) this.coinBeside(it, WRECK_COIN_SLOT + 200 + extra, false, taken);
       }
     }
-    for (const it of this.items) if (it.cave !== undefined && it.cave >= FLOOR_SLOT && taken.includes(it.cave)) it.alive = false;
+    for (const it of this.items) if (it.cave !== undefined && it.cave >= FLOOR_SLOT && (taken.includes(it.cave) || (it.cave < CAVE_COIN_SLOT && this.scarceCoin(it.kind, it.cave)))) it.alive = false;
     this.placeCaveLoot(taken);
     if (this.def.caveIdol) this.placeCaveIdol(mulberry32((lootSeed ^ (index * 15485863)) >>> 0), taken);
     this.def.wrecks.forEach((w, i) => {
@@ -824,6 +831,11 @@ export class World {
     this.pocketBlobs = this.caveBlobs.splice(start);
   }
 
+  /** Settled by the loot seed and slot alone, so it leaves every other find where it was. */
+  private scarceCoin(kind: ItemKind, slot: number) {
+    return kind === 'coin' && mulberry32((this.lootSeed ^ ((slot + 1) * 2654435761)) >>> 0)() >= COIN_KEEP;
+  }
+
   private placeCaveLoot(taken: number[]) {
     const r = this.lootRng;
     let slot = 0;
@@ -833,7 +845,9 @@ export class World {
       for (let i = 0; i < p.loot; i++) {
         const it = this.blankItem();
         it.cave = slot++;
-        const kind = p.kinds?.[i] ?? this.pickKind(Math.min(low[1], 890), true, true);
+        const deep = low[1] > COIN_CAVE_LIMIT;
+        let kind = p.kinds?.[i] ?? this.pickKind(Math.min(low[1], 890), true, true, deep);
+        if (deep && kind === 'coin') kind = this.pickKind(Math.min(low[1], 890), true, true, true);
         if (!kind) continue;
         const width = p.pts.length === 1 ? p.r : p.r * TUNNEL_WIDEN;
         const reach = width * (p.pts.length === 1 ? 0.6 : 0.3);
@@ -851,7 +865,7 @@ export class World {
         it.kind = kind;
         it.x = x;
         it.y = y - ITEMS[kind].size * 0.45;
-        it.alive = !taken.includes(it.cave);
+        it.alive = !taken.includes(it.cave) && (!!p.kinds || !this.scarceCoin(kind, it.cave));
         this.items.push(it);
         if (kind === 'chest') this.coinBeside(it, CAVE_COIN_SLOT + it.cave, true, taken);
       }
@@ -981,12 +995,6 @@ export class World {
       for (let j = 1; j <= v.flanks; j++) for (const side of [-1, 1]) spots.push({ x: v.x + side * v.half * (0.3 + 0.28 * (j - 1) + rand(g, -0.04, 0.04)) * (j === 1 ? 1 : 1.2), size: rand(g, 0.8, 1.1) });
       for (const s of spots) this.deco.push({ kind: 'vent', x: s.x, y: this.floorAt(s.x), size: s.size, phase: 0, tint: g(), push: 0, pushV: 0 });
     });
-    const barrels = mulberry32(this.index * 6007 + 53);
-    for (let i = 0; i < scaled(this.def.barrels ?? 0); i++) {
-      const x = rand(barrels, 100, this.layoutWidth - 100);
-      if (Math.abs(this.floorSlope(x)) > 0.35) continue;
-      this.deco.push({ kind: 'barrel', x, y: this.floorAt(x), size: rand(barrels, 0.8, 1.3), phase: 0, tint: barrels(), push: this.floorSlope(x), pushV: 0 });
-    }
     add('rock', this.def.rocks, Infinity);
     add('kelp', this.def.kelp, 260);
     add('coral', this.def.coral ?? 0, 170);
@@ -1076,9 +1084,39 @@ export class World {
       }
     }
 
+    const dr = mulberry32(this.index * 6007 + 71);
+    for (const d of this.def.debris ?? []) {
+      for (let i = 0, placed = 0; placed < d.count && i < d.count * 20; i++) {
+        const x = rand(dr, d.x0, d.x1);
+        const slope = this.floorSlope(x);
+        if (Math.abs(slope) > 0.35 || this.def.wrecks.some((w) => Math.abs(w.x - x) < WOOD[w.kind][2] * 0.6)) continue;
+        const lean = dr() < 0.4 ? (dr() < 0.5 ? -1 : 1) * rand(dr, 0.25, 0.55) : 0;
+        this.deco.push({ kind: 'plank', x, y: this.floorAt(x), size: rand(dr, 0.8, 1.4), phase: dr() * 10, tint: dr(), push: clamp(slope + lean, -0.9, 0.9), pushV: 0 });
+        placed++;
+      }
+    }
+
+    this.scatterBarrels(WOOD);
+
     const caveSum = (key: 'stones' | 'starfish') => scaled(this.def.caves?.reduce((n, c) => n + (c[key] ?? 0), 0) ?? 0);
     this.scatterCave(r, tunnels, floorBelow, noFloor, 'stone', caveSum('stones'), 0.5, 1.7);
     this.scatterCave(r, tunnels, floorBelow, noFloor, 'starfish', caveSum('starfish'), 0.5, 1.6);
+  }
+
+  /** Lays each wreck's barrels on flat ground along it, apart from each other, with a seed of their own so no other scenery moves. */
+  private scatterBarrels(span: Record<string, [number, number, number]>) {
+    const r = mulberry32(this.index * 6007 + 53);
+    for (const w of this.def.wrecks) {
+      const [, from, to] = span[w.kind];
+      const xs: number[] = [];
+      for (let tries = 0; xs.length < (w.barrels ?? 0) && tries < 200; tries++) {
+        const x = w.x + rand(r, from - 200, to + 200);
+        const slope = this.floorSlope(x);
+        if (Math.abs(slope) > 0.35 || xs.some((o) => Math.abs(o - x) < 180)) continue;
+        this.deco.push({ kind: 'barrel', x, y: this.floorAt(x), size: rand(r, 0.8, 1.3), phase: 0, tint: r(), push: slope, pushV: 0 });
+        xs.push(x);
+      }
+    }
   }
 
   /** Scatters decorations over the cave floors, `count` per cave that lists them. */
@@ -1197,29 +1235,15 @@ export class World {
     return this.items.reduce((n, it) => n + (it.trash !== undefined && !it.alive ? 1 : 0), 0);
   }
 
-  /** Brings back up to `n` collected open-sea floor items of a kind (never cave loot or wreck chests); with `avoid` each reappears on the floor outside that x range. Returns the slots it revived. */
-  regrow(kind: ItemKind, n: number, avoid?: { x0: number; x1: number }) {
+  /** Brings back every collected open-sea floor item of a kind (never cave loot or wreck chests), where it first lay. Returns the slots it revived. */
+  regrow(kind: ItemKind) {
     const slots: number[] = [];
     for (const it of this.items) {
-      if (slots.length >= n) break;
       if (it.alive || it.kind !== kind || it.cave === undefined || it.cave < FLOOR_SLOT || it.cave >= CHEST_SLOT || it.x === 0 || it.salvage || it.wreck >= 0 || it.trash !== undefined) continue;
-      if (avoid && !this.placeFar(it, avoid)) continue;
       it.alive = true;
       slots.push(it.cave);
     }
     return slots;
-  }
-
-  /** Grows one more seaweed or shell on the floor outside `avoid`, unless too many extras are already lying about. */
-  growExtra(avoid: { x0: number; x1: number }) {
-    for (let i = this.items.length - 1; i >= 0; i--) if (this.items[i].extra && !this.items[i].alive) this.items.splice(i, 1);
-    if (this.items.filter((it) => it.extra).length >= EXTRA_CAP) return false;
-    const it = this.blankItem();
-    it.kind = this.rng() < 0.6 ? 'seaweed' : 'shell';
-    it.extra = true;
-    if (!this.placeFar(it, avoid)) return false;
-    this.items.push(it);
-    return true;
   }
 
   private placeFar(it: ItemInst, avoid: { x0: number; x1: number }) {
@@ -1269,11 +1293,12 @@ export class World {
     it.alive = true;
   }
 
-  private pickKind(depth: number, treasureOnly = false, cave = false): ItemKind | null {
+  private pickKind(depth: number, treasureOnly = false, cave = false, noCoin = false): ItemKind | null {
     const pool: [ItemKind, number][] = [];
     let total = 0;
     for (const k of ITEM_KINDS) {
       const d = ITEMS[k];
+      if (noCoin && k === 'coin') continue;
       const weight = cave ? d.caveWeight ?? d.weight : d.weight;
       const where = d.where?.[this.index] ?? 'both';
       if (where === 'none' || where === (cave ? 'floor' : 'cave')) continue;
@@ -1317,6 +1342,11 @@ export class World {
       this.labels.push({ x: e.x, y: y + 34, text: e.label });
       const kind = e.item ?? e.floating?.[0];
       if (kind) foundItem(kind).forEach((text, i) => this.labels.push({ x: e.x, y: y + 34 + 18 * (i + 1), text, note: true }));
+    }
+    for (const k of CATALOG.keepers) {
+      const shops = ZONES.flatMap((z, n) => z.islands.filter((i) => i.keeper === k.id).map((i) => `Zone ${n + 1} · ${i.name}`));
+      this.labels.push({ x: k.x, y: 34, text: k.label });
+      shops.forEach((text, i) => this.labels.push({ x: k.x, y: 34 + 18 * (i + 1), text, note: true }));
     }
     for (const col of CATALOG.columns) this.headers.push({ x: col.x, y: col.y, text: col.label, sub: col.zones, found: foundIn(col.kinds), harmful: col.kinds.some((k) => CREATURES[k].harmful) });
     for (const e of CATALOG.creatures) {
@@ -1381,8 +1411,10 @@ export class World {
   /** `beside` puts the animal 25 to 70 m to one side of that x instead of anywhere in the zone. */
   private spawn(spec: CreatureSpawn, beside?: number) {
     const r = this.rng;
-    for (let tries = 0; tries < 30; tries++) {
-      const x = beside === undefined ? rand(r, 300, this.layoutWidth - 300) : beside + (r() < 0.5 ? -1 : 1) * rand(r, 250, 700);
+    // spider crabs look longer: little of the Abyssal Plains is shallow enough for them
+    const limit = spec.kind === 'spidercrab' ? 200 : 30;
+    for (let tries = 0; tries < limit; tries++) {
+      const x = spec.range ? rand(r, spec.range[0] + 300, spec.range[1] - 300) : beside === undefined ? rand(r, 300, this.layoutWidth - 300) : beside + (r() < 0.5 ? -1 : 1) * rand(r, 250, 700);
       if (CREATURES[spec.kind].harmful && this.def.islands.some((isl) => Math.abs(isl.x - x) < 1000)) continue;
       const minY = spec.minDepth * PX_PER_M;
       const maxY = Math.min(spec.maxDepth * PX_PER_M, this.floorAt(x) - 60);
@@ -1424,6 +1456,7 @@ export class World {
           timer: rand(r, 0, 2),
           phase: r() * 10,
           tint: reef ? tintFor(Math.floor(r() * 3), shade, shades) : spread ? r() : tint,
+          range: spec.range,
           school: patrol ? { ...patrol, dx } : undefined,
           nextDive: rand(r, 15, 70),
           plan: null,

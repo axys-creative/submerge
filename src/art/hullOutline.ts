@@ -26,17 +26,12 @@ const bezier = (p0: Pt, p1: Pt, p2: Pt, p3: Pt): Pt[] =>
   });
 
 /** Each skin's hull as a closed clockwise loop in the sub's local space, at a given stern stretch. A skin without one shows no bumpers. */
+const STOCK_HULL = (e: number): Pt[] => [[-34 - e, -22], [34, -22], ...arc(34, 0, 22, -HALF_PI, HALF_PI), [-34 - e, 22], ...arc(-34 - e, 0, 22, HALF_PI, HALF_PI * 3)];
+
 const HULLS: Partial<Record<SkinId, (e: number) => Pt[]>> = {
-  standard: (e) => [[-34 - e, -22], [34, -22], ...arc(34, 0, 22, -HALF_PI, HALF_PI), [-34 - e, 22], ...arc(-34 - e, 0, 22, HALF_PI, HALF_PI * 3)],
-  capsule: (e) => [
-    [-42 - e, -22],
-    [34, -22],
-    ...arc(34, 0, 22, -HALF_PI, HALF_PI),
-    [-42 - e, 22],
-    ...bezier([-42 - e, 22], [-54 - e, 21], [-62 - e, 12], [-66 - e, 3]),
-    ...bezier([-66 - e, 3], [-67.5 - e, -1.5], [-67.5 - e, -6], [-64 - e, -12]),
-    ...bezier([-64 - e, -12], [-58 - e, -19], [-50 - e, -22], [-42 - e, -22]),
-  ],
+  standard: STOCK_HULL,
+  blue: STOCK_HULL,
+  capsule: STOCK_HULL,
   oceangate: (e) => {
     const tail = -66 - e;
     const edge = Math.asin(8 / 22);

@@ -1,5 +1,6 @@
 import type { ItemKind } from '../data/items';
 import { rrect } from '../util';
+import { drawConchShell } from './conch';
 
 const GOLD = '#F6C445';
 const GOLD_DARK = '#D99A1E';
@@ -140,6 +141,10 @@ export function drawItem(ctx: CanvasRenderingContext2D, kind: ItemKind, t: numbe
       ctx.beginPath();
       ctx.ellipse(0, 11, 6, 3.5, 0, 0, Math.PI * 2);
       ctx.fill();
+      break;
+    case 'conch':
+      ctx.translate(0, -2);
+      drawConchShell(ctx, 18);
       break;
     case 'boot':
       ctx.save();
@@ -772,15 +777,15 @@ export function drawItem(ctx: CanvasRenderingContext2D, kind: ItemKind, t: numbe
     }
     case 'chest':
       for (const pass of [0, 1]) {
-        rrect(ctx, -19, -4, 38, 20, 4);
+        rrect(ctx, -22.8, -2.6, 45.6, 18.6, 4);
         paintShape(ctx, pass, '#A8693B', '#5C3515', 1.2);
-        rrect(ctx, -19, -17, 38, 14, [9, 9, 2, 2]);
+        rrect(ctx, -22.8, -14.7, 45.6, 13, [9, 9, 2, 2]);
         paintShape(ctx, pass, '#8A5530', '#5C3515', 1.2);
       }
       ctx.fillStyle = GOLD;
-      ctx.fillRect(-13, -17, 4, 33);
-      ctx.fillRect(9, -17, 4, 33);
-      rrect(ctx, -4, -7, 8, 9, 2);
+      ctx.fillRect(-15.6, -14.7, 4.8, 30.7);
+      ctx.fillRect(10.8, -14.7, 4.8, 30.7);
+      rrect(ctx, -4.8, -5.4, 9.6, 8.4, 2);
       ctx.fill();
       break;
   }

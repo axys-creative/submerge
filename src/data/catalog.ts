@@ -1,6 +1,7 @@
 import { CREATURES, CREATURE_EXTENT, JELLY_SCALE, TURTLE_SCALES, type CreatureKind, SHADE_COUNT, tintFor } from './creatures';
 import { ITEMS, ITEM_KINDS, type ItemKind } from './items';
 import type { BoneKind } from '../art/bones';
+import type { KeeperId } from './zones';
 import { DEPTH_ZONES, zoneIndexAt } from './depthZones';
 
 type DecoKind = 'kelp' | 'giantkelp' | 'coral' | 'rock' | 'starfish' | 'plank' | 'barrel' | 'lungsub' | 'gem' | 'vent' | BoneKind;
@@ -51,7 +52,7 @@ const KIND_DEPTH: Record<CreatureKind, [number, number]> = {
   whitewhale: [400, 1100],
   bluewhale: [25, 300],
   narwhal: [20, 200],
-  viperfish: [250, 2500],
+  viperfish: [200, 2600],
   crab: [5, 3999],
   spidercrab: [50, 600],
   whaleshark: [30, 300],
@@ -71,6 +72,20 @@ const RAMP = 700;
 /** Depth in px of the first animal in each species column, and the gap between stacked variants. */
 const COLUMN_TOP = 500;
 const ROW_GAP = 220;
+
+/** Shop owners, standing on a deck above the water beside the ship. The ukulele player has no id. */
+const KEEPERS: { id?: KeeperId; label: string }[] = [
+  { label: 'Uncle Lele' },
+  { id: 'curls', label: 'Carly' },
+  { id: 'redcurls', label: 'Carly (auburn)' },
+  { id: 'aloha', label: 'Dex' },
+  { id: 'blueshirt', label: 'Dex (blue shirt)' },
+  { id: 'violet', label: 'Pearl' },
+  { id: 'blonde', label: 'Pearl (blonde)' },
+  { id: 'mustache', label: 'Walt' },
+];
+const KEEPER_START = 700;
+const KEEPER_GAP = 260;
 
 const BONES: BoneKind[] = ['skull', 'jaw', 'fish', 'ribs', 'spine', 'bone', 'skeleton'];
 const WRECKS = [
@@ -199,7 +214,8 @@ function build() {
     const drop = smooth(Math.min(1, Math.max(0, (i * 100 - walkEnd) / RAMP)));
     return SHALLOW_M + ((WALK_M - SHALLOW_M) * down + (DEEP_M - WALK_M) * drop) * (1 - up);
   });
-  return { width, floor, wrecks, terrain, creatures, columns };
+  const keepers = KEEPERS.map((k, i) => ({ ...k, x: KEEPER_START + i * KEEPER_GAP }));
+  return { width, floor, wrecks, terrain, creatures, columns, keepers };
 }
 
 /** The test zone's layout: terrain, wrecks and items on a shallow floor beside the ship, then every animal hanging in open water. */
