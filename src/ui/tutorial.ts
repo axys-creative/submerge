@@ -285,7 +285,7 @@ const PAGES: Page[] = [
     title: "Watch your dials",
     hud: true,
     body: (touch) =>
-      `Keep an eye on your gauges. Air runs down while you dive, so surface anywhere to refill it. Battery drains as you move and use lights; if it dies, ${touch ? `tap ${tap("U")} and ${tap("I")}` : `mash ${key("U")} and ${key("I")}`} back and forth to power the sub yourself. The depth meter shows how deep you are and how deep your hull is safe to. Go past it and the sub is crushed.`,
+      `Keep an eye on your gauges. Air runs down while you dive, so surface anywhere to refill it. Battery drains as you move and use lights; if it dies, ${touch ? `tap the pulsing ${tap("Crank")} button` : `mash ${key("U")} and ${key("I")}`} ${touch ? "repeatedly" : "back and forth"} to power the sub yourself. The depth meter shows how deep you are and how deep your hull is safe to. Go past it and the sub is crushed.`,
     scene(ctx, t) {
       const d = tutDepth(t);
       const k = clamp01(d / 120);

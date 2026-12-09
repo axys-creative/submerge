@@ -1,4 +1,4 @@
-export type Action = 'left' | 'right' | 'up' | 'down' | 'dive' | 'action' | 'crankJ' | 'crankK' | 'menu' | 'drop' | 'hold' | 'lamp' | 'sonar' | 'boost' | 'radio' | 'cruise';
+export type Action = 'left' | 'right' | 'up' | 'down' | 'dive' | 'action' | 'crankJ' | 'crankK' | 'crank' | 'menu' | 'drop' | 'hold' | 'lamp' | 'sonar' | 'boost' | 'radio' | 'cruise';
 
 const KEYMAP: Record<string, Action> = {
   ArrowLeft: 'left',
@@ -58,7 +58,8 @@ export class Input {
 
   tap(a: Action) {
     this.hits.add(a);
-    if (a === 'crankJ' || a === 'crankK') {
+    if (a === 'crank') this.cranks++;
+    else if (a === 'crankJ' || a === 'crankK') {
       // Only alternating presses turn the crank.
       if (this.lastCrank !== a) this.cranks++;
       this.lastCrank = a;

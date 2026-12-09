@@ -2129,7 +2129,7 @@ export class Game {
         this.batteryWarned = true;
         this.ui.toast(
           this.ui.touch
-            ? "Battery empty! Tap the two crank buttons back and forth"
+            ? "Battery empty! Tap the Crank button to turn the rudders"
             : 'Battery empty! Press <kbd class="tap">U</kbd><kbd class="tap tap-b">I</kbd> back and forth to hand-crank',
           true,
         );

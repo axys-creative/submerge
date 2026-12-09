@@ -211,8 +211,7 @@ export class UI {
         <div class="stick-zone" id="stick-zone"></div>
         <div class="stick" id="stick"><div class="knob" id="knob"></div></div>
         <div class="touch-buttons">
-          <button class="round-btn crank" data-act="crankJ" hidden>U</button>
-          <button class="round-btn crank" data-act="crankK" hidden>I</button>
+          <button class="round-btn crank" data-act="crank" hidden>Crank</button>
           <button class="round-btn secondary" id="btn-cruise" data-act="cruise" hidden></button>
           <button class="round-btn secondary" id="btn-drop" data-act="drop" hidden>Drop</button>
           <button class="round-btn secondary" id="btn-radio" data-act="radio" hidden>Radio</button>
@@ -926,7 +925,7 @@ export class UI {
     const s = g.sub;
     if (s.battery <= 0)
       return this.touch
-        ? "Battery empty! Tap U and I back and forth"
+        ? "Battery empty! Tap the Crank button to turn the rudders"
         : "Battery empty! Tap <kbd class=\"tap\">U</kbd><kbd class=\"tap tap-b\">I</kbd> back and forth to crank";
     if (g.depthM > g.depthRating) return `Too deep! Rise above ${g.depthRating} m`;
     if (s.oxygen < g.maxOxygen * 0.25) return "Air running low! Head for the surface";
@@ -1215,7 +1214,7 @@ export class UI {
           ),
           row(
             this.touch
-              ? "If it runs out, tap the two crank buttons back and forth to turn the rudders by hand."
+              ? "If it runs out, tap the pulsing Crank button to turn the rudders by hand."
               : "If it runs out, press <kbd class=\"tap\">U</kbd> and <kbd class=\"tap tap-b\">I</kbd> back and forth to turn the rudders by hand.",
           ),
         ];
@@ -1687,6 +1686,7 @@ export class UI {
           <h1 class="logo">Submerge</h1>
           <img class="title-credit" src="${LOGO}" alt="Axys Creative" />
         </div>
+        <div class="title-rest">
         ${player ? `<p class="title-player"><span class="avatar-circle">${avatarSvg(player.avatar)}</span><span class="title-who"><b>${esc(player.name)}</b>${has ? `<small>${this.saveSummary()}</small>` : ""}</span></p>` : ""}
         <div class="title-actions">
           ${
@@ -1713,6 +1713,7 @@ export class UI {
           <button class="title-icon" data-act="howto" aria-label="How to play" title="How to play">${infoIcon}</button>
         </div>
         <p class="version">v${GAME_VERSION}</p>
+        </div>
       </div>`,
       "title-overlay",
     );
@@ -2068,7 +2069,7 @@ export class UI {
             ${g.save.weights ? `<li>${this.touch ? "Tap <b>Drop</b>" : "Press <kbd>Q</kbd> or <kbd>.</kbd>"} to drop the dive weights for a quick ride up.</li>` : ""}
             ${this.touch ? "" : "<li>Press <kbd>L</kbd> to cycle the spotlight, and <kbd>O</kbd> to cycle the sonar, between off, on and auto.</li>"}
             <li>Surface anywhere to refill your air.</li>
-            <li>When the battery runs out, ${this.touch ? "tap the <b>U</b> and <b>I</b> buttons" : "press <kbd class=\"tap\">U</kbd> and <kbd class=\"tap tap-b\">I</kbd>"} back and forth to hand-crank.</li>
+            <li>When the battery runs out, ${this.touch ? "tap the pulsing <b>Crank</b> button repeatedly" : "press <kbd class=\"tap\">U</kbd> and <kbd class=\"tap tap-b\">I</kbd> back and forth"} to hand-crank.</li>
             <li>${this.touch ? "Tap <b>Menu</b>" : "Press <kbd>Esc</kbd> or <kbd>P</kbd>"} to pause.</li>
             </ul>
           </details>

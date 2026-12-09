@@ -729,6 +729,13 @@ export function renderScene(g: Game) {
 
   if (top < 500 && !space) {
     const step = 260;
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(left - 20, bottom + 20);
+    for (let x = left - 20; x <= right + 20; x += 16) ctx.lineTo(x, waveY(x, t));
+    ctx.lineTo(right + 20, bottom + 20);
+    ctx.closePath();
+    ctx.clip();
     const sources = [
       { shaft: 0.0625 * (1 - night), tint: '255,255,255', angle: sunAngle, phase: 0 },
       { shaft: 0.044 * night, tint: '200,215,255', angle: sunAngle + Math.PI, phase: 2 },
@@ -747,15 +754,19 @@ export function renderScene(g: Game) {
       const margin = step + Math.abs(lean);
       for (let x0 = Math.floor((left - margin) / step) * step; x0 < right + margin; x0 += step) {
         const sway = Math.sin(t * 0.4 + x0 + src.phase) * 30;
+        const bend = (y: number) => {
+          const f = y / 520;
+          return lean * f + sway * (1 - 0.6 * f) + Math.sin(y * 0.014 - t * 0.7 + x0 * 0.01 + src.phase) * 12 * f + Math.sin(y * 0.031 + t * 0.45 + x0) * 4 * f;
+        };
+        const spread = (y: number) => 60 + 60 * (y / 520);
         ctx.beginPath();
-        ctx.moveTo(x0 + sway, 0);
-        ctx.lineTo(x0 + 60 + sway, 0);
-        ctx.lineTo(x0 + 120 + lean + sway * 0.4, 520);
-        ctx.lineTo(x0 + lean + sway * 0.4, 520);
+        for (let y = 0; y <= 520; y += 40) ctx.lineTo(x0 + bend(y), y);
+        for (let y = 520; y >= 0; y -= 40) ctx.lineTo(x0 + spread(y) + bend(y), y);
         ctx.closePath();
         ctx.fill();
       }
     }
+    ctx.restore();
   }
 
   if (def.polar && top < 900) drawPolarUnder(ctx, left, right, cam.x, t, water1, night, def.polar.bergs);
@@ -1133,19 +1144,17 @@ export function renderScene(g: Game) {
 
   const claw = intro ? null : g.clawState();
   if (claw) {
-    const bob = g.surfaceBob;
-    const px = claw.px;
-    const py = claw.py + bob;
-    const tx = claw.tx;
-    const ty = claw.ty + bob;
+    ctx.save();
+    ctx.translate(0, g.surfaceBob);
     drawClawArm(ctx, claw);
     for (const l of claw.load) {
       ctx.save();
-      ctx.translate(l.x, l.y + bob);
+      ctx.translate(l.x, l.y);
       drawItem(ctx, l.kind, t, 0);
       ctx.restore();
     }
     drawClawHead(ctx, claw);
+    ctx.restore();
   }
 
   const tanked = !intro && g.mode === 'diving' && g.save.skin === 'hammerhead';
