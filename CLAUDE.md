@@ -94,13 +94,17 @@ A swimming animal can't flip the way it faces more than once every 2 seconds (`T
 
 Great whites and hammerheads are drawn at `SHARK_SCALE`; the hammerhead skin has its own `SKIN_SHARK_SCALE` so resizing the creatures never changes it. Hammerhead creatures come in three sizes (`HAMMERHEAD_SIZES`, the middle one the usual size), picked by thirds of the tint like the great whites' (`hammerheadSize`), and their hit radius follows (`creatureRadius`). The same third picks a subtle shade (`HAMMERHEAD_LOOKS` in `src/art/creatures.ts`: lighter, the usual grey, darker), so the smallest is the palest; the skin always wears the middle one. The size third also sets the pace (`sharkPace`): the smallest swims at full speed, the middle 10% slower, the biggest 20% slower, for great whites too, both cruising and chasing, and their tail beat slows by the same amount (the skin is compensated so it keeps the original beat).
 
+## Spotting remarks
+
+The sub only remarks on first sighting (`SPOT_NOTES` in `src/game/game.ts`) for dangerous animals; harmless ones (reef fish, crabs, narwhal, blue whale, whale shark, bigfin squid) get none.
+
 ## Reef fish
 
-`bluetang` and `clownfish` are harmless schooling fish in zones 1 to 5 (hidden everywhere until Dory and Marlin are spotted), each traced from a flat-art reference (`blueTang` and `clownfish` in `src/art/creatures.ts`, drawn in the picture's own pixels). Unlike the small fish, a school stays together: each fish holds an offset from a point that patrols back and forth (`school` on `Creature`, kinds listed in `isReefFish`). The sub remarks on the first one it spots of each.
+`bluetang` and `clownfish` are harmless schooling fish in zones 1 to 5 (hidden everywhere until Dory and Marlin are spotted), each traced from a flat-art reference (`blueTang` and `clownfish` in `src/art/creatures.ts`, drawn in the picture's own pixels). Unlike the small fish, a school stays together: each fish holds an offset from a point that patrols back and forth (`school` on `Creature`, kinds listed in `isReefFish`).
 
 ## Narwhal
 
-`narwhal` is a harmless whale found only in Frozen Expanse: a single pair near the surface east of the ice shelf and the research vessel (`range` on the spawn keeps them there), so sighting them doesn't compete with the rescue calls. It is traced from a flat-art reference (`narwhal` in `src/art/creatures.ts`). As a mammal its flukes beat up and down. The sub says "A narwhal! Look at that tusk." on spotting one.
+`narwhal` is a harmless whale found only in Frozen Expanse: a single pair near the surface east of the ice shelf and the research vessel (`range` on the spawn keeps them there), so sighting them doesn't compete with the rescue calls. It is traced from a flat-art reference (`narwhal` in `src/art/creatures.ts`). As a mammal its flukes beat up and down.
 
 ## Viperfish
 

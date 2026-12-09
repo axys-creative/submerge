@@ -1806,7 +1806,11 @@ textarea:focus {
 }
 
 .upg.sold:hover > .upg-buy,
-.upg.sold:focus-within > .perk-badge {
+.upg.sold:focus-within > .upg-buy {
+  visibility: visible;
+}
+
+.perk-badge {
   display: block;
   width: fit-content;
   margin-top: 6px;
@@ -1826,7 +1830,7 @@ textarea:focus {
   border: 1px solid rgba(0, 0, 0, 0.15);
 }
 
-.upg-buy {
+.upg.sold > .upg-buy {
   visibility: hidden;
 }
 
@@ -4435,4 +4439,49 @@ body:not(.is-touch) #ui.map-center .prompt {
   height: 190px;
   width: 190px;
   transform: none;
+}
+
+.version {
+  margin: 0;
+  font-size: 12px;
+  opacity: 0.5;
+  letter-spacing: 0.04em;
+}
+
+.card.menu .version {
+  margin-top: 14px;
+  text-align: center;
+}
+
+.delete-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  margin-top: 4px;
+}
+
+.delete-back {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-soft);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.delete-back svg {
+  width: 24px;
+  height: 24px;
+  fill: currentColor;
+}
+
+.delete-back:hover,
+.delete-back:focus-visible {
+  background: rgba(0, 0, 0, 0.08);
 }

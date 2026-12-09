@@ -125,6 +125,8 @@ export interface ZoneDef {
   farIslandsAt?: number[];
   /** World x of a tiny cruise ship on the horizon. */
   farShipAt?: number;
+  /** World x (camera centered) of the east end of a distant coastline with a lighthouse; it runs west from there. */
+  farCoastAt?: number;
   kelp: number;
   /** Coral clusters on the shallow sea floor. */
   coral?: number;
@@ -204,6 +206,7 @@ export const ZONES: ZoneDef[] = [
     farScenery: true,
     farIslandsAt: [3400],
     farShipAt: 1800,
+    farCoastAt: 500,
     map: { x: 30, y: 110 },
     width: 9000,
     floor: [30, 35, 45, 55, 50, 60, 70, 65, 75, 85, 80, 70, 60, 50, 40, 35],

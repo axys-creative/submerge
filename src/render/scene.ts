@@ -253,6 +253,176 @@ function drawFarIslands(ctx: CanvasRenderingContext2D, from: number, to: number,
   }
 }
 
+/** How far the distant coast is raised above the waterline. */
+const FAR_COAST_LIFT = 9;
+
+/** A hazy continent on the horizon running west from `edge`, with a lighthouse on a headland whose beam turns. */
+function drawFarCoast(ctx: CanvasRenderingContext2D, edge: number, t: number, color: string, farColor: string, night: number) {
+  ctx.save();
+  ctx.translate(0, -FAR_COAST_LIFT);
+  const ridge = (base: number, amp: number, step: number, seed: number, fill: string, from: number, to: number) => {
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.moveTo(to, 32);
+    for (let x = to; x >= from; x -= step) {
+      const k = (to - x) / step;
+      const fade = Math.min(1, (x - from) / 500);
+      const rise = Math.min(1, (to - x) / 160 + 0.1);
+      const h = (0.5 + 0.5 * Math.sin(k * 0.21 + seed) * Math.sin(k * 0.067 + seed * 2.3)) * amp + farRand(Math.floor(k), seed) * amp * 0.25;
+      ctx.lineTo(x, 2 - (base + h) * rise * (0.55 + 0.45 * fade));
+    }
+    ctx.lineTo(from, 32);
+    ctx.closePath();
+    ctx.fill();
+  };
+  const massifH = (height: number, start: number, span: number, seed: number, d: number) => {
+    const u = Math.min(1, Math.max(0, (d - start) / span));
+    const ridged = 1 - Math.abs(Math.sin(d * 0.0042 + seed)) * 0.32 - Math.abs(Math.sin(d * 0.013 + seed * 2)) * 0.12;
+    return height * u * u * (3 - 2 * u) * ridged;
+  };
+  const massif = (height: number, start: number, span: number, seed: number, fill: string) => {
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.moveTo(edge - 4200, 32);
+    for (let x = edge - 4200; x <= edge; x += 10) ctx.lineTo(x, 2 - massifH(height, start, span, seed, edge - x));
+    ctx.lineTo(edge, 32);
+    ctx.closePath();
+    ctx.fill();
+  };
+  const towns = (height: number, start: number, span: number, seed: number, salt: number) => {
+    if (night < 0.05) return;
+    for (let k = 0; k < 28; k++) {
+      if (farRand(k, salt) < 0.42) continue;
+      const d = 520 + k * 130 + (farRand(k, salt + 1) - 0.5) * 80;
+      const count = 3 + Math.floor(farRand(k, salt + 2) * 6);
+      for (let n = 0; n < count; n++) {
+        const dd = d + (farRand(k * 17 + n, salt + 3) - 0.5) * 70;
+        const top = massifH(height, start, span, seed, dd);
+        if (top < 10) continue;
+        const y = 2 - top * (0.1 + farRand(k * 17 + n, salt + 4) * 0.55);
+        const twinkle = 0.75 + 0.25 * Math.sin(t * 1.3 + k * 7 + n * 3);
+        ctx.fillStyle = `rgba(255,214,130,${0.85 * night * twinkle})`;
+        ctx.fillRect(edge - dd, y, 1, 1);
+      }
+    }
+  };
+  massif(175, 380, 650, 0.6, farColor);
+  towns(175, 380, 650, 0.6, 50);
+  massif(105, 450, 560, 2.4, mixColor(farColor, color, 0.45));
+  towns(105, 450, 560, 2.4, 70);
+  ridge(4, 26, 18, 1.7, farColor, edge - 4200, edge + 40);
+  ridge(1, 11, 14, 4.1, color, edge - 4200, edge - 30);
+
+  const c0 = edge - 700;
+  const c1 = edge - 450;
+  const near = mixColor(color, '#1A2740', 0.3 + 0.2 * night);
+  if (night > 0.05) {
+    const cx = (c0 + c1) / 2;
+    const rx = (c1 - c0) * 0.9;
+    ctx.save();
+    ctx.translate(cx, 2);
+    ctx.scale(rx / 40, 1);
+    const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, 40);
+    glow.addColorStop(0, `rgba(255,190,110,${0.34 * night})`);
+    glow.addColorStop(0.5, `rgba(255,190,110,${0.14 * night})`);
+    glow.addColorStop(1, 'rgba(255,190,110,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(-40, -40, 80, 44);
+    ctx.restore();
+  }
+  const blocks = Array.from({ length: 36 }, (_, i) => {
+    const u = i < 16 ? Math.min(1, Math.max(0, (farRand(i, 30) + farRand(i, 31)) / 2)) : Math.min(1.15, Math.max(-0.15, (farRand(i, 30) + farRand(i, 31)) / 2 + (farRand(i, 34) - 0.5) * 0.3));
+    const depth = Math.min(1, Math.max(0, u * 0.8 + farRand(i, 32) * 0.35));
+    return { i, x: c0 + u * (c1 - c0) + (farRand(i, 33) - 0.5) * 20, depth };
+  }).sort((p, q) => q.depth - p.depth);
+  for (const { i, x, depth } of blocks) {
+    const low = i >= 16;
+    const sc = 1 - 0.62 * depth;
+    const w = (low ? 4 + farRand(i, 21) * 5 : 9 + farRand(i, 21) * 5) * sc;
+    const h = low ? (4 + farRand(i, 22) * 6) * sc : (22 + farRand(i, 22) * 16) * sc * (farRand(i, 27) > 0.78 ? 1.3 : 1);
+    const bx = x - w / 2;
+    ctx.fillStyle = mixColor(near, farColor, depth * 0.5);
+    ctx.fillRect(bx, 3 - h, w, h + 6);
+    const roof = low ? 1 : farRand(i, 28);
+    if (roof < 0.3) {
+      ctx.beginPath();
+      ctx.moveTo(bx, 3 - h);
+      ctx.lineTo(bx + w / 2, 3 - h - 7 * sc);
+      ctx.lineTo(bx + w, 3 - h);
+      ctx.closePath();
+      ctx.fill();
+    } else if (roof < 0.6) {
+      ctx.fillRect(bx + w / 2 - 0.4, 3 - h - 6 * sc, 0.8, 6 * sc);
+    }
+    if (night > 0.05) {
+      ctx.fillStyle = `rgba(255,214,130,${0.8 * night})`;
+      const gap = 2.4 * sc;
+      for (let wy = 3 - h + 2.5 * sc; wy < 1; wy += gap + 1) {
+        for (let wx = bx + 1.2 * sc; wx < bx + w - 1.2 * sc; wx += gap) {
+          if (farRand(i * 31 + Math.floor(wx), Math.floor(wy) + 40) > 0.4) ctx.fillRect(wx, wy, Math.max(0.7, sc), Math.max(0.8, 1.2 * sc));
+        }
+      }
+    }
+  }
+
+  const lx = edge - 150;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(lx - 46, 32);
+  ctx.quadraticCurveTo(lx - 22, -9, lx - 4, -9);
+  ctx.lineTo(lx + 8, -9);
+  ctx.quadraticCurveTo(lx + 26, -7, lx + 40, 32);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(lx - 3.2, -9);
+  ctx.lineTo(lx - 2, -34);
+  ctx.lineTo(lx + 2, -34);
+  ctx.lineTo(lx + 3.2, -9);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillRect(lx - 3.2, -37.5, 6.4, 3.6);
+  ctx.fillRect(lx - 2.6, -39.5, 5.2, 2);
+  ctx.beginPath();
+  ctx.moveTo(lx - 3.6, -39.5);
+  ctx.lineTo(lx, -44);
+  ctx.lineTo(lx + 3.6, -39.5);
+  ctx.closePath();
+  ctx.fill();
+
+  const ly = -35.7;
+  const turn = t * 0.9;
+  const reach = Math.cos(turn);
+  const glow = 0.28 + 0.72 * night;
+  const halo = ctx.createRadialGradient(lx, ly, 0, lx, ly, 16);
+  halo.addColorStop(0, `rgba(255,236,170,${0.75 * glow})`);
+  halo.addColorStop(1, 'rgba(255,236,170,0)');
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(lx, ly, 16, 0, Math.PI * 2);
+  ctx.fill();
+  const length = 420 * Math.abs(reach);
+  if (length > 4) {
+    const dir = Math.sign(reach);
+    const beam = ctx.createLinearGradient(lx, 0, lx + dir * length, 0);
+    beam.addColorStop(0, `rgba(255,240,190,${0.5 * glow})`);
+    beam.addColorStop(1, 'rgba(255,240,190,0)');
+    ctx.fillStyle = beam;
+    ctx.beginPath();
+    ctx.moveTo(lx, ly - 0.8);
+    ctx.lineTo(lx + dir * length, ly - 7 * Math.abs(reach));
+    ctx.lineTo(lx + dir * length, ly + 7 * Math.abs(reach));
+    ctx.lineTo(lx, ly + 0.8);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.fillStyle = `rgba(255,246,210,${0.6 + 0.4 * glow})`;
+  ctx.beginPath();
+  ctx.arc(lx, ly, 1.6 + 0.6 * Math.abs(reach), 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 /** A tiny cruise ship on the horizon, bow to the right, centered at x. */
 function drawFarShip(ctx: CanvasRenderingContext2D, x: number, haze: (c: string) => string, night: number) {
   ctx.save();
@@ -517,6 +687,10 @@ export function renderScene(g: Game) {
     const shift = cam.x * (1 - FAR_PARALLAX);
     const fixed = def.farIslandsAt?.map((ax) => ax - ax * (1 - FAR_PARALLAX));
     drawFarIslands(ctx, left - 400 - shift, right + 400 - shift, shift, mixColor(mixColor(def.sky[1], '#7C9CB8', 0.55), '#0B1430', night * 0.7), night, fixed);
+    if (def.farCoastAt !== undefined) {
+      const far = mixColor(mixColor(def.sky[1], '#7C9CB8', 0.55), '#0B1430', night * 0.7);
+      drawFarCoast(ctx, def.farCoastAt * FAR_PARALLAX + shift, t, mixColor(far, '#3E5670', 0.35 + 0.4 * night), mixColor(far, def.sky[1], 0.45 * (1 - night)), night);
+    }
     if (def.farShipAt !== undefined) {
       const haze = (c: string) => mixColor(mixColor(c, def.sky[1], 0.35), '#0B1430', night * 0.7);
       const run = (t * FAR_SHIP_SPEED + FAR_SHIP_RANGE / 2) % FAR_SHIP_RANGE;

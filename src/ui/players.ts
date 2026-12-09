@@ -1,5 +1,6 @@
 import { AVATAR_IDS, MAX_PLAYERS, NAME_MAX, players, type AvatarId, type Player } from "../game/players";
 import gearIcon from "../assets/icons/icon-gear.svg?raw";
+import backIcon from "../assets/icons/icon-back.svg?raw";
 import trashIcon from "../assets/icons/icon-delete.svg?raw";
 import { esc } from "../util";
 
@@ -87,8 +88,10 @@ export function deleteHtml(player: Player) {
     <span class="delete-badge">${trashIcon}</span>
     <h2>Delete ${esc(player.name)}?</h2>
     <p>Their sub, money and upgrades will be gone for good.</p>
-    <button class="hold-delete" type="button" data-autofocus>Hold to delete</button>
-    <button class="btn ghost" type="button" data-back>Keep ${esc(player.name)}</button>
+    <div class="delete-row">
+      <button class="delete-back" type="button" data-back aria-label="Keep ${esc(player.name)}" title="Keep ${esc(player.name)}">${backIcon}</button>
+      <button class="hold-delete" type="button" data-autofocus>Hold to delete</button>
+    </div>
   </div>`;
 }
 

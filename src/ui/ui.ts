@@ -25,6 +25,7 @@ import {
   MAP_SURFACE_FADE,
   MAP_MAX_WIDTH,
   PX_PER_M,
+  GAME_VERSION,
 } from "../config";
 import {
   CLEANUP_BONUS,
@@ -1711,6 +1712,7 @@ export class UI {
           ${playerCount() ? `<button class="title-icon" data-act="players" aria-label="Manage profiles" title="Manage profiles">${peopleIcon}</button>` : ""}
           <button class="title-icon" data-act="howto" aria-label="How to play" title="How to play">${infoIcon}</button>
         </div>
+        <p class="version">v${GAME_VERSION}</p>
       </div>`,
       "title-overlay",
     );
@@ -2169,6 +2171,7 @@ export class UI {
           <summary>Developer</summary>
           <div class="sound-row switch-row"><span>Dev panel</span><button class="dim-switch${devModeOn() ? " on" : ""}" id="dev-mode" role="switch" aria-checked="${devModeOn()}" aria-label="Dev panel"><span class="dim-knob"></span></button></div>
         </details>
+        <p class="version">Version ${GAME_VERSION}</p>
       </div>`,
     );
     const skinsAcc = $<HTMLDetailsElement>(this.modal, "#skins-acc");

@@ -203,50 +203,10 @@ export type DockSpot =
 const speechLife = (text: string) => SPEECH_TIME + (wrapBubble(text).length > 1 ? SPEECH_WRAP_EXTRA : 0);
 
 const SPOT_NOTES: Partial<Record<CreatureKind, { key: string; text: string; color: string }>> = {
-  bluetang: {
-    key: "bluetang",
-    text: "Hey, a blue tang fish!",
-    color: "#6CC5F0",
-  },
-  clownfish: {
-    key: "clownfish",
-    text: "Look, a clownfish!",
-    color: "#6CC5F0",
-  },
-  crab: {
-    key: "crab",
-    text: "A crab! Mind those pincers.",
-    color: "#6CC5F0",
-  },
-  spidercrab: {
-    key: "spidercrab",
-    text: "A spider crab! Look at those legs.",
-    color: "#6CC5F0",
-  },
   viperfish: {
     key: "viperfish",
     text: "A viperfish! Those fangs are coming for us.",
     color: "#E5484D",
-  },
-  narwhal: {
-    key: "narwhal",
-    text: "A narwhal! Look at that tusk.",
-    color: "#6CC5F0",
-  },
-  bluewhale: {
-    key: "bluewhale",
-    text: "Wow, a blue whale! These gentle giants won't hurt us.",
-    color: "#6CC5F0",
-  },
-  whaleshark: {
-    key: "whaleshark",
-    text: "A whale shark! Gentle giants, and harmless to us.",
-    color: "#6CC5F0",
-  },
-  bigfin: {
-    key: "bigfin",
-    text: "A bigfin squid! Those long arms are harmless.",
-    color: "#6CC5F0",
   },
   shark: { key: "shark", text: "A great white! It's aggressive and will give chase. Keep your distance.", color: "#E5484D" },
   hammerhead: { key: "hammerhead", text: "A hammerhead! It patrols its patch, so steer around it.", color: "#E5484D" },
