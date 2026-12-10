@@ -30,7 +30,7 @@ const GLASS = '#A8E1F2';
 const BLUE_TANK = { fill: '#2F7FD6', shine: '#8CBFF2', cap: '#1B4F8F', stripe: '#14161B', mark: '#E8EDF5' };
 
 /** The Blue Sub wears one hull, tank and propeller color whatever plating and tank level is owned. */
-const RECOLORS: Partial<Record<SkinId, { plating: Plating; tank: typeof BLUE_TANK; prop: string }>> = {
+export const RECOLORS: Partial<Record<SkinId, { plating: Plating; tank: typeof BLUE_TANK; prop: string }>> = {
   blue: { plating: { body: '#2F7FD6', cabin: '#1B4F8F', band: '#14161B', tower: '#5C9FE6', shade: '#2569B5' }, tank: BLUE_TANK, prop: '#14161B' },
 };
 

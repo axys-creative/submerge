@@ -1,4 +1,4 @@
-import { clamp, mulberry32 } from '../util';
+import { clamp } from '../util';
 
 export const DAY_SECONDS = 240;
 export const START_DAY = 0.35;
@@ -20,5 +20,10 @@ export function daylight(day: number): Daylight {
   return { night: n * n * (3 - 2 * n), warm: clamp(1 - Math.abs(h - 0.05) / 0.3, 0, 1), sunAngle };
 }
 
-const rng = mulberry32(7);
-export const STARS = Array.from({ length: 70 }, () => ({ x: rng(), y: rng(), r: 0.8 + rng() * 1.6, p: rng() * 6 }));
+export const MOON_PHASES = ['New moon', 'Waxing crescent', 'First quarter', 'Waxing gibbous', 'Full moon', 'Waning gibbous', 'Last quarter', 'Waning crescent'];
+
+/** One phase per night, changing at noon so it holds all night; the first night is a waxing crescent. */
+export function moonPhase(days: number, day: number) {
+  const night = Math.round(days - day) + (day >= 0.5 ? 1 : 0);
+  return (night % MOON_PHASES.length) / MOON_PHASES.length;
+}

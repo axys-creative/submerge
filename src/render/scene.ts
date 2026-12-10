@@ -27,7 +27,8 @@ import { drawRainFall, drawRainRipples, drawSnowFall } from './weather';
 import { drawPolarSky, drawPolarUnder, drawPolarFloes, drawPolarGiant, clipToGiant, drawShelf, drawShelfFar, clipOutsideShelf, drawShelfSplash } from '../art/polar';
 import { waveY, swellY, chopAt, setSea, mixColor, lerp, clamp, wrapBubble } from '../util';
 import { BACK_LAYERS, type AirPocket } from '../game/world';
-import { daylight, STARS } from './daylight';
+import { daylight, moonPhase } from './daylight';
+import { drawStars, drawShootingStar, drawAirplane, drawMoon, MOON_RADIUS } from './nightSky';
 import { lightCover, type Light } from './lighting';
 
 const WRECK_EXTENT: Record<WreckKind, number> = { sloop: 220, galleon: 440, containers: 340, freighter: 1700, titanic: 1500 };
@@ -114,51 +115,6 @@ const SWAY_PERIOD = 8;
 
 /** Sun and moon rays fade out below this height above the horizon. */
 const RAY_FADE_ANGLE = (5 * Math.PI) / 180;
-const MOON_CRATERS = [
-  { dx: -11, dy: -9, r: 7.5 },
-  { dx: 10, dy: 4, r: 10 },
-  { dx: -4, dy: 15, r: 5.5 },
-  { dx: 14, dy: -14, r: 4 },
-  { dx: -19, dy: 6, r: 3.5 },
-];
-
-/** An uneven, rimmed crater: a wobbly outline with a darker floor and a lit lip on one side. */
-function crater(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, seed: number) {
-  const n = 9;
-  const pts: [number, number][] = [];
-  for (let i = 0; i < n; i++) {
-    const wobble = Math.sin((seed + 1) * 12.9898 + i * 78.233) * 43758.5453;
-    const k = 0.78 + 0.4 * (wobble - Math.floor(wobble));
-    const a = (i / n) * Math.PI * 2;
-    pts.push([x + Math.cos(a) * r * k * 1.08, y + Math.sin(a) * r * k * 0.92]);
-  }
-  const mid = (a: [number, number], b: [number, number]): [number, number] => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-  const trace = () => {
-    const start = mid(pts[n - 1], pts[0]);
-    ctx.beginPath();
-    ctx.moveTo(start[0], start[1]);
-    for (let i = 0; i < n; i++) {
-      const m = mid(pts[i], pts[(i + 1) % n]);
-      ctx.quadraticCurveTo(pts[i][0], pts[i][1], m[0], m[1]);
-    }
-    ctx.closePath();
-  };
-  trace();
-  ctx.fillStyle = 'rgba(150,155,182,0.4)';
-  ctx.fill();
-  ctx.save();
-  ctx.clip();
-  ctx.fillStyle = 'rgba(120,125,155,0.35)';
-  ctx.beginPath();
-  ctx.arc(x + r * 0.35, y + r * 0.35, r * 0.95, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-  trace();
-  ctx.strokeStyle = 'rgba(255,255,255,0.35)';
-  ctx.lineWidth = 1;
-  ctx.stroke();
-}
-
 /** 0 before `range[0]`, 1 after `range[1]`, easing between; always 1 without a range. */
 const fadeIn = (range: [number, number] | undefined, x: number) => {
   if (!range) return 1;
@@ -170,6 +126,8 @@ const fadeIn = (range: [number, number] | undefined, x: number) => {
 const SKY_HEIGHT = 400;
 /** Depth of the extra cloud layer above the usual sky in the oil rig's zone, in screen units. */
 const RIG_HIGH_CLOUDS = 220;
+/** Share of clouds left under a clear sky. */
+const CLEAR_SKY_CLOUDS = 0.6;
 
 /** How strong the water's wash is at each depth in px (10 px is 1 m); it reaches zero at the deepest sea floor. */
 const WASH_STOPS: [number, number][] = [[0, 0.55], [30, 0.4], [100, 0.3], [300, 0.2], [1000, 0.1]];
@@ -553,6 +511,20 @@ function drawAirPocket(ctx: CanvasRenderingContext2D, p: AirPocket, t: number, w
   ctx.stroke();
 }
 
+/** Rings the ship's sonar sends down to map the sea floor, more of them at higher levels. */
+function drawShipPing(ctx: CanvasRenderingContext2D, x: number, y: number, age: number, level: number) {
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+  for (let i = 0; i < level; i++) {
+    const p = (age - i * 0.25) / 1.8;
+    if (p <= 0 || p >= 1) continue;
+    ctx.strokeStyle = `rgba(150,255,220,${0.7 * (1 - p)})`;
+    ctx.beginPath();
+    ctx.arc(x, y, 10 + p * STATS.shipPingReach[level], Math.PI * 0.3, Math.PI * 0.7);
+    ctx.stroke();
+  }
+}
+
 export function renderScene(g: Game) {
   const { ctx, view, cam, world, t } = g;
   const intro = g.intro;
@@ -574,6 +546,8 @@ export function renderScene(g: Game) {
   const space = !!def.space;
   const { night, warm, sunAngle } = space ? { night: 0, warm: 0, sunAngle: 0 } : daylight(intro ? INTRO_DAY : g.day);
   const rain = space || intro ? 0 : g.rain;
+  const phase = moonPhase(g.days, g.day);
+  const moonlight = 0.35 + 0.65 * ((1 - Math.cos(phase * Math.PI * 2)) / 2);
   const clear = 1 - rain * 0.85;
   /** Lights on the ship: at night, and always on a moon. */
   const lampNight = space ? 1 : night;
@@ -606,21 +580,17 @@ export function renderScene(g: Game) {
     const skyW = g.canvas.width / k0;
     const skyH = SKY_HEIGHT * (steadySky ? 1 : view.zoom);
 
+    const body = (angle: number) => ({ x: skyW * (0.5 - 0.42 * Math.cos(angle)), y: 10 - 0.75 * skyH * Math.sin(angle) });
+    const moon = !space && night > 0 && Math.sin(sunAngle + Math.PI) > -0.25 ? body(sunAngle + Math.PI) : null;
     if (night > 0 || space) {
-      ctx.fillStyle = '#FFFFFF';
-      const band = SKY_HEIGHT * 0.95;
-      for (let b = 0; b * band < oy / k0; b++) {
-        (space ? STARS.slice(0, 22) : STARS).forEach((st) => {
-          ctx.globalAlpha = (space ? 1 : night * clear) * (0.55 + 0.45 * Math.sin(t * 2 + st.p + b));
-          ctx.beginPath();
-          ctx.arc(((st.x + b * 0.37) % 1) * skyW, -(st.y + b) * band, st.r, 0, Math.PI * 2);
-          ctx.fill();
-        });
+      const stars = { ctx, w: skyW, h: SKY_HEIGHT, top: oy / k0, t, alpha: space ? 1 : night * clear };
+      drawStars(stars, moon && { ...moon, r: MOON_RADIUS + 3 }, space);
+      if (!space) {
+        drawShootingStar(stars);
+        drawAirplane(stars);
       }
-      ctx.globalAlpha = 1;
     }
 
-    const body = (angle: number) => ({ x: skyW * (0.5 - 0.42 * Math.cos(angle)), y: 10 - 0.75 * skyH * Math.sin(angle) });
     if (!space && Math.sin(sunAngle) > -0.25) {
       const p = body(sunAngle);
       ctx.globalAlpha = clear;
@@ -644,35 +614,21 @@ export function renderScene(g: Game) {
       ctx.fill();
       ctx.globalAlpha = 1;
     }
-    if (!space && night > 0 && Math.sin(sunAngle + Math.PI) > -0.25) {
-      const p = body(sunAngle + Math.PI);
-      ctx.globalAlpha = night * clear;
-      const glow = ctx.createRadialGradient(p.x, p.y, 12, p.x, p.y, 70);
-      glow.addColorStop(0, 'rgba(220,230,255,0.45)');
-      glow.addColorStop(0.4, 'rgba(190,205,245,0.16)');
-      glow.addColorStop(1, 'rgba(170,190,240,0)');
-      ctx.fillStyle = glow;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, 70, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#F4F1DC';
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, 17, 0, Math.PI * 2);
-      ctx.fill();
-      MOON_CRATERS.forEach((c, i) => {
-        crater(ctx, p.x + c.dx / 2, p.y + c.dy / 2, c.r / 2, i);
-      });
-      ctx.globalAlpha = 1;
-    }
+    if (moon) drawMoon(ctx, moon.x, moon.y, phase, night * clear);
 
     const cloudColor = mixColor(mixColor('#FFFFFF', '#46567F', night * 0.85), mixColor('#7C8795', '#222B40', night), rain * 0.85);
     const span = skyW + 900;
+    const thinning = def.clearSky ? fadeIn(def.clearSky, cam.x) * (1 - clamp(rain * 1.5, 0, 1)) : 0;
     for (let i = 0; i < (space ? 0 : steadySky ? 26 : 14); i++) {
       const rainOnly = i >= 9 && i < 14;
       if (rainOnly && rain <= 0.02) continue;
-      ctx.globalAlpha = rainOnly ? clamp(rain * 1.5, 0, 1) : 1;
+      const drift = i * 610 - cam.x * 0.3 + t * (5 + (i % 3) * 2);
+      // rerolled each time a cloud wraps around off screen
+      const kept = farRand(Math.floor(drift / span) * 31 + i, 5) < CLEAR_SKY_CLOUDS;
+      ctx.globalAlpha = (rainOnly ? clamp(rain * 1.5, 0, 1) : 1) * (kept ? 1 : 1 - thinning);
+      if (ctx.globalAlpha <= 0) continue;
       const shape = cloudShape(i);
-      const x = -450 + ((((i * 610 - cam.x * 0.3 + t * (5 + (i % 3) * 2)) % span) + span) % span);
+      const x = -450 + (((drift % span) + span) % span);
       ctx.save();
       const y = i < 14 ? (-340 + shape.height * 140) * (skyH / SKY_HEIGHT) : -SKY_HEIGHT - ((i * 0.618) % 1) * RIG_HIGH_CLOUDS;
       ctx.translate(x, y);
@@ -738,7 +694,7 @@ export function renderScene(g: Game) {
     ctx.clip();
     const sources = [
       { shaft: 0.0625 * (1 - night), tint: '255,255,255', angle: sunAngle, phase: 0 },
-      { shaft: 0.044 * night, tint: '200,215,255', angle: sunAngle + Math.PI, phase: 2 },
+      { shaft: 0.044 * night * moonlight, tint: '200,215,255', angle: sunAngle + Math.PI, phase: 2 },
     ];
     for (const src of sources) {
       const up = clamp(Math.sin(src.angle) / Math.sin(RAY_FADE_ANGLE), 0, 1);
@@ -1118,8 +1074,11 @@ export function renderScene(g: Game) {
     ctx.scale(g.ship.facing, 1);
     ctx.rotate(lean);
     { const w = SHIP_PROP_WAKE(g.up.propeller); drawBoostSwirl(ctx, t, g.boost, w.x, w.h, 1, w.y); }
-    drawShip(ctx, t, g.ship.facing, lampNight, Math.min(g.owned.plating, g.owned.oxygen), g.owned.oxygen, g.treasureAlert, g.shipProp, g.up.propeller, g.save.skin, !!def.polar);
+    drawShip(ctx, t, g.ship.facing, lampNight, Math.min(g.owned.plating, g.owned.oxygen), g.owned.oxygen, g.treasureAlert, g.shipProp, g.up.propeller, g.save.skin, !!def.polar, g.up.sonar);
     ctx.restore();
+    g.mast.x = ((g.ship.x + g.ship.facing * 8) * k + ox) / view.dpr;
+    g.mast.y = ((bob - 142) * k + oy) / view.dpr;
+    if (g.mode === 'docked' && !g.travel && g.up.sonar > 0) drawShipPing(ctx, g.ship.x + g.ship.facing * 10, bob + 34, g.t - g.pingAt, g.up.sonar);
   }
 
   if (g.foam.length) {
@@ -1938,7 +1897,7 @@ export function renderScene(g: Game) {
     drawGroup(
       g.speech.filter((b) => !b.from),
       (diving ? s.x + s.facing * 66 : g.ship.x + g.ship.facing * 74) * k + ox,
-      (diving ? s.y - 8 : bob - 58) * k + oy,
+      diving ? (s.y - 8) * k + oy : g.sounderHeight ? Math.min((bob - 58) * k + oy, (g.mast.y - g.sounderHeight) * view.dpr + 7 * u) : (bob - 58) * k + oy,
       diving ? s.facing : g.ship.facing,
     );
     if (!diving) drawGroup(g.speech.filter((b) => b.from === 'edge'), cw + 40 * u, (bob - 58) * k + oy - 90 * u, -1);

@@ -8,7 +8,7 @@ export const SUB_DOCK_OFFSET = -215;
 export const DOCK_RANGE = 25;
 /** How far the hammerhead's night vision reaches, in px. */
 export const SHARK_SONAR_RANGE = 1500;
-export const GAME_VERSION = '1';
+export const GAME_VERSION = '1 · Early beta';
 export const SAVE_KEY = 'submerge.save.v1';
 /** Seconds the spotlight stutters after a bump. */
 export const FLICKER_TIME = 0.5;

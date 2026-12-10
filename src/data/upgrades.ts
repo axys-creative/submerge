@@ -97,6 +97,16 @@ export const STATS = {
   /** Battery spent per sonar ping, per sonar level. */
   sonarPingCost: [0, 60, 90, 120],
   sonarRange: [0, 900, 1400, 2000],
+  /** Sonar levels that give the ship its treasure alert and its depth readout (a range, then the exact figure once the ship has been stopped `soundingSettle` s), and how deep in m each reads before ???. */
+  shipDetectorLevel: 1,
+  sounderLevel: 2,
+  preciseSounderLevel: 3,
+  soundingSettle: 3,
+  /** Floors shallower than this in m read at once: exact at the precise level, to the nearest 5 m below it. */
+  shallowSounding: 30,
+  sounderLimit: [0, 0, 3000, 6000],
+  /** World px the ship's downward ping travels, per sonar level. */
+  shipPingReach: [0, 150, 230, 320],
   /** Dive camera zoom while the sonar is on, per sonar level; smaller shows more. */
   sonarZoom: [1, 0.76, 0.64, 0.55],
   /** Dive camera zoom while the spotlight is lit, per lamp level; the sonar's zoom wins when it reaches further. */
@@ -296,17 +306,17 @@ export const UPGRADES: Record<UpgradeId, UpgradeDef> = {
     ],
     levels: [
       { name: "No Sonar", cost: 0, effect: "Nothing detected" },
-      { name: "Basic Sonar", cost: 350, effect: sonarEffect(1), drain: sonarDrain(1) },
+      { name: "Basic Sonar", cost: 350, effect: `${sonarEffect(1)}. The ship detects valuable treasure below`, drain: sonarDrain(1) },
       {
         name: "Long-Range Sonar",
         cost: 1000,
-        effect: sonarEffect(2),
+        effect: `${sonarEffect(2)}. The ship estimates the sea floor depth to ${num(STATS.sounderLimit[2])} m`,
         drain: sonarDrain(2),
       },
       {
         name: "Deep Array",
         cost: 2600,
-        effect: sonarEffect(3),
+        effect: `${sonarEffect(3)}. Stop the ship to read the exact depth, to ${num(STATS.sounderLimit[3])} m`,
         drain: sonarDrain(3),
       },
     ],

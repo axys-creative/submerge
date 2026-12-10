@@ -1,6 +1,7 @@
+import { drawSonarGear, drawTransducer } from './shipSonar';
 import { mixColor, mulberry32, rrect } from '../util';
 import { ISLAND_WIDTH } from '../config';
-import { drawTankShape, drawShipPropeller, drawLogo } from './sub';
+import { drawTankShape, drawShipPropeller, drawLogo, RECOLORS } from './sub';
 import type { SkinId } from '../data/skins';
 import { drawCoral } from './coral';
 import { drawBones, type BoneKind } from './bones';
@@ -123,8 +124,8 @@ function drawShipSnow(ctx: CanvasRenderingContext2D) {
   ctx.restore();
 }
 
-export function drawShip(ctx: CanvasRenderingContext2D, t: number, facing: 1 | -1 = 1, night = 0, tier = 0, oxygen = 0, alert = 0, prop = 0, propLevel = 0, skin: SkinId = 'standard', snow = false) {
-  if (skin === 'sm13') return drawIronShip(ctx, t, facing, night, oxygen, alert, prop, propLevel);
+export function drawShip(ctx: CanvasRenderingContext2D, t: number, facing: 1 | -1 = 1, night = 0, tier = 0, oxygen = 0, alert = 0, prop = 0, propLevel = 0, skin: SkinId = 'standard', snow = false, sonar = 0) {
+  if (skin === 'sm13') return drawIronShip(ctx, t, facing, night, oxygen, alert, prop, propLevel, sonar);
   const c = SHIP_TIERS[tier];
   const gate = skin === 'oceangate';
   const cabin = gate ? { hull: '#E9EDF2', deck: '#D3DAE3' } : { hull: c.hull, deck: c.deck };
@@ -155,21 +156,13 @@ export function drawShip(ctx: CanvasRenderingContext2D, t: number, facing: 1 | -
   ctx.arc(CRANE_TIP.x, CRANE_TIP.y, 5, 0, Math.PI * 2);
   ctx.fill();
 
-  // Mast and radar
+  // Mast
   ctx.strokeStyle = c.dark;
   ctx.lineWidth = 3;
   ctx.beginPath();
   ctx.moveTo(8, -98);
   ctx.lineTo(8, -124);
   ctx.stroke();
-  const sweep = Math.abs(Math.cos(t * 2.2)) * 13 + 2;
-  ctx.strokeStyle = c.accent;
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(8 - sweep, -118);
-  ctx.lineTo(8 + sweep, -118);
-  ctx.stroke();
-
   // Flybridge and wheelhouse, with a raked front
   ctx.fillStyle = c.hull;
   ctx.beginPath();
@@ -188,6 +181,7 @@ export function drawShip(ctx: CanvasRenderingContext2D, t: number, facing: 1 | -
   ctx.beginPath();
   ctx.arc(24, -98, 4.2, Math.PI * 1.1, Math.PI * 1.5);
   ctx.stroke();
+  drawSonarGear(ctx, t, sonar, c.accent);
   ctx.fillStyle = c.deck;
   ctx.beginPath();
   ctx.moveTo(-38, -30);
@@ -282,11 +276,12 @@ export function drawShip(ctx: CanvasRenderingContext2D, t: number, facing: 1 | -
   }
 
   // Cargo oxygen tanks on the aft deck, drawn like the sub's tank
+  const recolor = RECOLORS[skin];
   for (const cx of [-80, -64, -48]) {
     ctx.save();
     ctx.translate(cx - 26.5, -6);
     ctx.rotate(Math.PI / 2);
-    drawTankShape(ctx, oxygen, c.accent);
+    drawTankShape(ctx, oxygen, recolor?.plating.band ?? c.accent, recolor?.tank);
     ctx.restore();
   }
 
@@ -370,6 +365,7 @@ export function drawShip(ctx: CanvasRenderingContext2D, t: number, facing: 1 | -
   ctx.lineTo(172, -34);
   ctx.stroke();
 
+  drawTransducer(ctx, sonar, c.dark, tier === 2 ? '#FFD66B' : c.accent);
   drawShipPropeller(ctx, prop, propLevel, c.dark, c.accent);
   if (snow) drawShipSnow(ctx);
 

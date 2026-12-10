@@ -77,8 +77,8 @@ export function formHtml(player: Player | null, index: number) {
       </div>
     </fieldset>
     <div class="row">
-      <button class="btn" type="submit">${player ? "Save" : "Let's go"}</button>
       <button class="btn ghost" type="button" data-back>Back</button>
+      <button class="btn" type="submit">${player ? "Save" : "Let's go"}</button>
     </div>
   </form>`;
 }

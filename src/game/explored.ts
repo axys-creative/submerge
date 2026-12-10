@@ -1,3 +1,5 @@
+import type { ZoneDef } from '../data/zones';
+
 export const CELL = 100;
 
 /** Which parts of a zone the sub has seen, as a grid of CELL px squares. */
@@ -7,17 +9,21 @@ export class Explored {
   readonly cells: Uint8Array;
   version = 0;
 
-  /** `oldWidth` is the zone's width before it was extended, so a map saved then still loads in place. */
-  constructor(width: number, depth: number, saved = '', oldWidth = width) {
+  /** `stretch` lets a map saved before the zone was extended load in place. */
+  constructor(width: number, depth: number, saved = '', stretch?: ZoneDef['stretch']) {
     this.cols = Math.ceil(width / CELL);
     this.rows = Math.ceil(depth / CELL) + 1;
     this.cells = new Uint8Array(this.cols * this.rows);
     try {
       const bits = Uint8Array.from(atob(saved), (c) => c.charCodeAt(0));
-      const oldCols = Math.ceil(oldWidth / CELL);
-      const cols = bits.length === Math.ceil((oldCols * this.rows) / 8) ? oldCols : this.cols;
-      for (let i = 0; i < cols * this.rows && i >> 3 < bits.length; i++) {
-        this.cells[Math.floor(i / cols) * this.cols + (i % cols)] = (bits[i >> 3] >> (i & 7)) & 1;
+      const rows = stretch?.savedMap.rows ?? 0;
+      const old = stretch?.savedMap.widths.map((w) => Math.ceil(w / CELL)).find((c) => bits.length === Math.ceil((c * rows) / 8));
+      const cols = old ?? this.cols;
+      for (let i = 0; i >> 3 < bits.length; i++) {
+        let col = i % cols;
+        if (old && col >= stretch!.at / CELL) col += stretch!.by / CELL;
+        const k = Math.floor(i / cols) * this.cols + col;
+        if (col < this.cols && k < this.cells.length) this.cells[k] = (bits[i >> 3] >> (i & 7)) & 1;
       }
     } catch {}
   }

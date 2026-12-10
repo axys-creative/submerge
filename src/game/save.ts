@@ -14,7 +14,7 @@ export type SwitchMode = 'off' | 'on' | 'auto';
 export type GearToggle = 'scrubbers' | 'electrolysis' | 'weights' | 'radio';
 export const GEAR_TOGGLES: GearToggle[] = ['scrubbers', 'electrolysis', 'weights', 'radio'];
 
-export type Difficulty = 'casual' | 'challenge';
+export type Difficulty = 'kid' | 'casual' | 'challenge';
 
 export interface SaveData {
   v: 1;
@@ -82,7 +82,7 @@ export interface SaveData {
 
 /** Whether every achievement (one clean-up per zone with trash, plus Fully Loaded) has been earned. */
 export function allAchievementsEarned(s: SaveData) {
-  return s.achievements.includes('upgraded') && ZONES.every((z, i) => !z.trash || s.achievements.includes(`trash-${i}`));
+  return ['upgraded', 'bestiary', 'friends'].every((a) => s.achievements.includes(a)) && ZONES.every((z, i) => !z.trash || s.achievements.includes(`trash-${i}`));
 }
 
 /** Whether every upgrade is maxed and every piece of gear is owned, including the candles and dive weights. */
@@ -97,10 +97,10 @@ export function fullyUpgraded(s: SaveData) {
   );
 }
 
-export function newSave(): SaveData {
-  return {
+export function newSave(difficulty: Difficulty = 'challenge'): SaveData {
+  const save: SaveData = {
     v: 1,
-    difficulty: 'challenge',
+    difficulty,
     money: 0,
     upgrades: { plating: 0, oxygen: 0, battery: 0, hull: 0, light: 0, sonar: 0, propeller: 0, cargo: 0 },
     equipped: {},
@@ -137,6 +137,13 @@ export function newSave(): SaveData {
     candlesOff: 0,
     stats: { dives: 0, earned: 0, deepest: 0, deaths: 0 },
   };
+  if (difficulty === 'kid') {
+    save.upgrades.hull = 2;
+    save.upgrades.battery = 4;
+    save.scrubbers = true;
+    save.electrolysis = true;
+  }
+  return save;
 }
 
 const num = (v: unknown, lo: number, hi: number, fallback: number) =>
@@ -146,7 +153,7 @@ const num = (v: unknown, lo: number, hi: number, fallback: number) =>
 export function sanitize(raw: any): SaveData | null {
   if (!raw || typeof raw !== 'object' || raw.v !== 1) return null;
   const s = newSave();
-  if (raw.difficulty === 'casual') s.difficulty = 'casual';
+  if (raw.difficulty === 'casual' || raw.difficulty === 'kid') s.difficulty = raw.difficulty;
   s.money = Math.floor(num(raw.money, 0, 1e9, 0));
   for (const id of UPGRADE_ORDER) {
     s.upgrades[id] = Math.floor(num(raw.upgrades?.[id], 0, UPGRADES[id].levels.length - 1, 0));

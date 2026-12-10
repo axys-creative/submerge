@@ -1,3 +1,4 @@
+import { drawSonarGear, drawTransducer } from './shipSonar';
 import { rrect } from '../util';
 import { drawShipPropeller, drawTankShape } from './sub';
 import { CRANE_TIP, SHIP_LAMPS } from './shipMounts';
@@ -42,7 +43,7 @@ const hullPath = (ctx: CanvasRenderingContext2D) => {
 };
 
 /** The SM-13 skin's mothership: a rusted, boxy support ship with a heavy gantry crane, built to match the iron-lung submarine. Same crane tip and lamp spots as the standard ship. */
-export function drawIronShip(ctx: CanvasRenderingContext2D, t: number, facing: 1 | -1, night: number, oxygen: number, alert: number, prop: number, propLevel: number) {
+export function drawIronShip(ctx: CanvasRenderingContext2D, t: number, facing: 1 | -1, night: number, oxygen: number, alert: number, prop: number, propLevel: number, sonar: number) {
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   const lit = night > 0.3;
@@ -158,6 +159,7 @@ export function drawIronShip(ctx: CanvasRenderingContext2D, t: number, facing: 1
   ctx.fillRect(54, -66, 20, 3);
   rivets(ctx, 3, -94, -48, 10);
   rivets(ctx, 75, -94, -48, 10);
+  drawSonarGear(ctx, t, sonar, RUST);
 
   // Foredeck: a generator shed and stacked crates.
   ctx.fillStyle = '#5E3C31';
@@ -295,5 +297,6 @@ export function drawIronShip(ctx: CanvasRenderingContext2D, t: number, facing: 1
     ctx.stroke();
   }
 
+  drawTransducer(ctx, sonar, DARK, RUST);
   drawShipPropeller(ctx, prop, propLevel, DARK, RUST);
 }

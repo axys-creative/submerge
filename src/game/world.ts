@@ -411,8 +411,15 @@ export class World {
       : null;
 
     let max = 0;
-    for (let x = 0; x <= this.width; x += 20) max = Math.max(max, this.floorAt(x));
-    this.floorMax = max;
+    let shade = 0;
+    const gap = this.def.stretch;
+    for (let x = 0; x <= this.width; x += 20) {
+      const y = this.floorAt(x);
+      max = Math.max(max, y);
+      if (!gap || x <= gap.at || x >= gap.at + gap.by) shade = Math.max(shade, y);
+    }
+    // The inserted trench is left out so the rest of the zone keeps its shading.
+    this.floorMax = shade;
     for (const b of this.caveBlobs) max = Math.max(max, b.y + b.r);
     if (this.abyss) max = Math.max(max, this.abyss.to + 400);
     this.maxFloor = max;
@@ -978,11 +985,18 @@ export class World {
     return clamp((this.floorAt(x + 30) - this.floorAt(x - 30)) / 60, -0.8, 0.8);
   }
 
+  /** A random x in the zone's layout, `margin` px in from its ends. */
+  private layoutX(r: Rng, margin: number) {
+    const x = rand(r, margin, this.layoutWidth - margin);
+    const s = this.def.stretch;
+    return s && x > s.at ? x + s.by : x;
+  }
+
   private buildDeco(r: Rng) {
     const scaled = (n: number) => Math.round(n * SCENERY_DENSITY);
     const add = (kind: Deco['kind'], count: number, maxDepth: number) => {
       for (let i = 0; i < scaled(count); i++) {
-        const x = rand(r, 100, this.layoutWidth - 100);
+        const x = this.layoutX(r, 100);
         const y = this.floorAt(x);
         if (y / PX_PER_M > maxDepth) continue;
         if (kind === 'coral' && this.coralNear(x, CORAL_SPACING)) continue;
@@ -1047,11 +1061,11 @@ export class World {
       const slope = Math.atan2(ground(x + 40) - ground(x - 40), 80);
       this.deco.push({ kind: pickBone(), x, y: ground(x), size: rand(r, 0.8, 1.3), phase: r() * 10, tint: r(), push: clamp(slope, -0.5, 0.5), pushV: 0 });
     };
-    for (let i = 0; i < scaled(this.def.bones ?? 0); i++) lay(rand(r, 100, this.layoutWidth - 100), (v) => this.floorAt(v));
+    for (let i = 0; i < scaled(this.def.bones ?? 0); i++) lay(this.layoutX(r, 100), (v) => this.floorAt(v));
 
     const cavern = (v: number) => this.abyssBottom(v);
     for (let i = 0; i < scaled(this.abyss?.bones ?? 0); i++) {
-      const x = rand(r, 100, this.layoutWidth - 100);
+      const x = this.layoutX(r, 100);
       if (this.caveSolid(x, cavern(x) + 12)) lay(x, cavern);
     }
 
@@ -1143,7 +1157,7 @@ export class World {
     let meadowTires = 0;
     for (let i = 0; i < (this.def.trash ?? 0); i++) {
       for (let tries = 0; tries < 60; tries++) {
-        const x = rand(r, 250, this.layoutWidth - 250);
+        const x = this.layoutX(r, 250);
         const floor = this.floorAt(x);
         if (Math.abs(this.floorAt(x + 20) - this.floorAt(x - 20)) > 20) continue;
         if (this.atMouth(x, floor)) continue;
@@ -1178,7 +1192,7 @@ export class World {
         for (let i = 0, placed = 0; placed < batch.count && i < batch.count * 40; i++) {
           const x = w.kind === 'freighter' ? w.x + rand(r, -250, 3050) : w.x + rand(r, -330, 300);
           const floor = this.floorAt(x);
-          if (x < 150 || x > this.layoutWidth - 150 || this.atMouth(x, floor) || xs.some((o) => Math.abs(o - x) < WRECK_TRASH_SPACING)) continue;
+          if (x < 150 || x > this.width - 150 || this.atMouth(x, floor) || xs.some((o) => Math.abs(o - x) < WRECK_TRASH_SPACING)) continue;
           const it = this.blankItem();
           it.kind = batch.kind(placed);
           it.x = x;
@@ -1249,7 +1263,7 @@ export class World {
   private placeFar(it: ItemInst, avoid: { x0: number; x1: number }) {
     const def = ITEMS[it.kind];
     for (let tries = 0; tries < 40; tries++) {
-      const x = rand(this.rng, 250, this.layoutWidth - 250);
+      const x = this.layoutX(this.rng, 250);
       if (x > avoid.x0 && x < avoid.x1) continue;
       const floor = this.floorAt(x);
       if (floor / PX_PER_M < def.minDepth || floor / PX_PER_M > def.maxDepth) continue;
@@ -1269,7 +1283,7 @@ export class World {
   private placeItem(it: ItemInst, force?: ItemKind) {
     const r = this.lootRng;
     for (let tries = 0; tries < 25; tries++) {
-      const x = rand(r, 250, this.layoutWidth - 250);
+      const x = this.layoutX(r, 250);
       const floor = this.floorAt(x);
       if (Math.abs(this.floorAt(x + 20) - this.floorAt(x - 20)) > 20) continue;
       if (this.atMouth(x, floor)) continue;
@@ -1390,7 +1404,7 @@ export class World {
   }
 
   private spawnFriends() {
-    const x = rand(this.rng, 600, this.layoutWidth - 600);
+    const x = this.layoutX(this.rng, 600);
     const heading = this.rng() < 0.5 ? 1 : -1;
     const make = (kind: 'bluetang' | 'clownfish', dx: number, duo: Creature['duo']): Creature => ({
       kind, x: x + dx, y: 40 * PX_PER_M, vx: 0, vy: 0, facing: heading, heading, angle: -Math.PI / 2, homeY: 40 * PX_PER_M, minY: 0, maxY: 80 * PX_PER_M,
@@ -1414,7 +1428,7 @@ export class World {
     // spider crabs look longer: little of the Abyssal Plains is shallow enough for them
     const limit = spec.kind === 'spidercrab' ? 200 : 30;
     for (let tries = 0; tries < limit; tries++) {
-      const x = spec.range ? rand(r, spec.range[0] + 300, spec.range[1] - 300) : beside === undefined ? rand(r, 300, this.layoutWidth - 300) : beside + (r() < 0.5 ? -1 : 1) * rand(r, 250, 700);
+      const x = spec.range ? rand(r, spec.range[0] + 300, spec.range[1] - 300) : beside === undefined ? this.layoutX(r, 300) : beside + (r() < 0.5 ? -1 : 1) * rand(r, 250, 700);
       if (CREATURES[spec.kind].harmful && this.def.islands.some((isl) => Math.abs(isl.x - x) < 1000)) continue;
       const minY = spec.minDepth * PX_PER_M;
       const maxY = Math.min(spec.maxDepth * PX_PER_M, this.floorAt(x) - 60);

@@ -293,6 +293,7 @@ export class AudioManager {
   private zenData: Uint8Array<ArrayBuffer> | null = null;
   private zenStop = 0;
   private musicOff = false;
+  private inMenu = true;
   private musicTracks: GainNode[] = [];
   private musicTrack = 0;
   private scene: Scene = "surface";
@@ -376,9 +377,17 @@ export class AudioManager {
     this.fadeMusic();
   }
 
+  /** No music on the title screens; the themes start from the top the first time the player is in a zone. */
+  setMenu(on: boolean) {
+    if (on === this.inMenu) return;
+    this.inMenu = on;
+    if (!on && this.beds.size && !this.musicTracks.length) this.startMusic();
+    this.fadeMusic();
+  }
+
   private fadeMusic() {
     if (!this.ctx || !this.musicBus) return;
-    const off = this.musicOff || this.zenPlaying;
+    const off = this.inMenu || this.musicOff || this.zenPlaying;
     this.musicBus.gain.setTargetAtTime(
       off ? 0 : this.musicVolume * VOLUME.music,
       this.ctx.currentTime,
@@ -758,7 +767,7 @@ export class AudioManager {
     if (this.shopBus) this.shopBus.gain.value = this.volume;
     if (this.rigRevealBus) this.rigRevealBus.gain.value = this.volume / DEFAULT_VOLUME;
     if (this.musicBus)
-      this.musicBus.gain.value = this.musicOff || this.zenPlaying ? 0 : this.musicVolume * VOLUME.music;
+      this.musicBus.gain.value = this.inMenu || this.musicOff || this.zenPlaying ? 0 : this.musicVolume * VOLUME.music;
     if (this.zenBus) this.zenBus.gain.value = this.zenPlaying ? this.subMusicVolume * ZEN_VOLUME : 0;
   }
 
@@ -933,7 +942,7 @@ export class AudioManager {
         this.beds.set(name, gain);
         this.bedRates.set(name, src.playbackRate);
       }
-      this.startMusic();
+      if (!this.inMenu) this.startMusic();
       this.startZen();
       this.applyBeds();
       void this.loadLate();

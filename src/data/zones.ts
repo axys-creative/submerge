@@ -72,8 +72,12 @@ export interface ZoneDef {
   width: number;
   /** Width the scenery, loot, trash and animals are spread over, when less than `width`. Set it when extending a zone eastward so what is there stays put. */
   layoutWidth?: number;
+  /** Sea floor inserted after x `at`, skipped by random placement; `savedMap` is the shape of older fog-of-war maps. */
+  stretch?: { at: number; by: number; savedMap: { widths: number[]; rows: number } };
   /** The sea builds from calm at `from` to choppy at `full`, in world px, and stays so eastward. */
   chop?: { from: number; full: number };
+  /** Fair-weather clouds thin out from the first x to the second and stay sparse eastward. */
+  clearSky?: [number, number];
   /** Sea floor depth in meters, spread evenly from the west edge to the east edge. */
   floor: number[];
   /** Scales the small waves in the sea floor; below 1 makes it flatter. */
@@ -156,11 +160,15 @@ const smooth = (x: number, from: number, to: number) => {
   return u * u * (3 - 2 * u);
 };
 
-/** Abyssal Plains is 54300 px wide, its features in the first 44100 and plain plateau east of them: one big mountain (1500 m) with two peaks, one about 100 m down under the first island and a lower one about 180 m down between the islands, and the cave on its east side, a wide flat plain about 3800 m deep with the Titanic, then two bumpy trenches in the east (about 4400 m and 4900 m, the portal stone in the deeper), then a steep rise to a flat plateau 2320 m down at the far east end, where the oil rig drills. West of the mountain is a flat shelf 1150 m down. */
+/** Abyssal Plains floor, west to east; the layout is described in CLAUDE.md. */
 const ABYSSAL_PLATEAU = 2320;
-const ABYSSAL_FLOOR = Array.from({ length: 182 }, (_, k) => {
-  const x = k * 300;
-  const i = k;
+const HADAL_DEPTH = 10935;
+const TRENCH_AT = 38100;
+const TRENCH_ADD = 10800;
+const ABYSSAL_FLOOR = Array.from({ length: 218 }, (_, k) => {
+  const at = k * 300;
+  const x = at <= TRENCH_AT ? at : Math.max(TRENCH_AT, at - TRENCH_ADD);
+  const i = at > TRENCH_AT && at < TRENCH_AT + TRENCH_ADD ? k : x / 300;
   const shelf = smooth(x, 11500, 15000);
   const peak1 = 1 - smooth(Math.abs(x - 2400), 300, 1500);
   const peak2 = 1 - smooth(Math.abs(x - 4100), 300, 1500);
@@ -173,7 +181,9 @@ const ABYSSAL_FLOOR = Array.from({ length: 182 }, (_, k) => {
   const bumps = amp * (1 - Math.min(1, lift / 1400) * 0.8) * (1 - 0.85 * yard) * (0.6 * Math.sin(i * 1.9) + 0.5 * Math.sin(i * 3.1 + 1) + 0.4 * Math.sin(i * 5.3 + 2));
   const base = 1500 + 2300 * shelf - lift + trench1 * 600 + trench2 * 1100;
   const plateau = smooth(x, 38400, 41200);
-  return Math.round((base + bumps) * (1 - plateau) + (ABYSSAL_PLATEAU + bumps * 0.1) * plateau);
+  const floor = (base + bumps) * (1 - plateau) + (ABYSSAL_PLATEAU + bumps * 0.1) * plateau;
+  const hadal = smooth(at, 38400, 42300) * (1 - smooth(at, 44700, 48600));
+  return Math.round(floor + (HADAL_DEPTH + bumps * 0.2 - floor) * hadal);
 });
 
 /** The sea floor of Frozen Expanse at x px in the zone's original 20000 px layout: 5000 m deep at the west end, rising in a bumpy slope to an average of about 2000 m in the east, with ridges and dips along the way. */
@@ -555,9 +565,11 @@ export const ZONES: ZoneDef[] = [
     baseZoom: 0.9,
     islandWidth: 1,
     map: { x: 255, y: 110 },
-    width: 54300,
+    width: 54300 + TRENCH_ADD,
     layoutWidth: 44100,
+    stretch: { at: TRENCH_AT, by: TRENCH_ADD, savedMap: { widths: [44100, 54300], rows: 494 } },
     chop: { from: 25000, full: 34000 },
+    clearSky: [21000, 24000],
     floor: ABYSSAL_FLOOR,
     sky: ['#9FB8E6', '#E6EEFF'],
     water: ['#3E8FD0', '#0A1E4A'],
@@ -602,8 +614,8 @@ export const ZONES: ZoneDef[] = [
     ],
     debris: [{ x0: 7500, x1: 10400, count: 16 }],
     vents: [{ x: 32700, half: 480, height: 120, flanks: 1 }, { x: 35100, half: 450, height: 110, flanks: 1 }, { x: 37300, half: 480, height: 130, flanks: 1 }],
-    rig: { x: 47100, near: 2600, zoom: 0.31 },
-    portalStone: { x: 37700 },
+    rig: { x: 47100 + TRENCH_ADD, near: 2600, zoom: 0.31 },
+    portalStone: { x: 43500 },
     caves: [{
       name: 'Trench Pocket',
       stones: 6,
@@ -646,6 +658,7 @@ export const ZONES: ZoneDef[] = [
     }],
     kelp: 0,
     rocks: 270,
+    beds: [{ x0: 42400, x1: 44600, rocks: 30 }],
     rugged: 1,
   },
   {

@@ -1,10 +1,14 @@
 import lockIcon from "../assets/icons/icon-lock.svg?raw";
+import { MOON_PHASES, moonPhase } from "../render/daylight";
 import infoIcon from "../assets/icons/icon-info.svg?raw";
+import gearIcon from "../assets/icons/icon-gear.svg?raw";
+import questionIcon from "../assets/icons/icon-question.svg?raw";
 import backIcon from "../assets/icons/icon-back.svg?raw";
 import peopleIcon from "../assets/icons/icon-people.svg?raw";
 import zenIcon from "../assets/icons/icon-zen.svg?raw";
 import pinIcon from "../assets/icons/icon-pin.svg?raw";
 import trashIcon from "../assets/icons/icon-trash.svg?raw";
+import hangerIcon from "../assets/icons/icon-hanger.svg?raw";
 import { keeperSvg } from "../art/keepers";
 import type { Game } from "../game/game";
 import { ZEN_BARS } from "../game/audio";
@@ -66,12 +70,12 @@ const ICON = {
   play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
   pause:
     '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/></svg>',
-  menu: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" fill="none"/></svg>',
 };
 
 const DIFFICULTIES: { id: Difficulty; name: string; blurb: string; icon: AvatarId }[] = [
+  { id: "kid", icon: "turtle", name: "Kid", blurb: "For little explorers: extra gear, air that makes itself, no crushing, and your haul is always safe. Stays on for the whole game." },
   { id: "casual", icon: "fish", name: "Casual", blurb: "Air pockets in caves, and some loot returns when you come back to a zone." },
-  { id: "challenge", icon: "shark", name: "Challenge", blurb: "No help. Surface for air, and treasure you take stays gone." },
+  { id: "challenge", icon: "shark", name: "Classic", blurb: "No help. Surface for air, and treasure you take stays gone." },
 ];
 
 const DIM_KEY = "submerge.ui.v1";
@@ -79,8 +83,10 @@ const DIM_KEY = "submerge.ui.v1";
 const CONTROLS_HINT_MS = 8000;
 const MAP_PIN_KEY = "submerge.map-pinned.v1";
 const ZONE_DIST_KEY = "submerge.zone-distance.v1";
+const SOUNDER_KEY = "submerge.sounder.v1";
 const UI_SCALE_KEY = "submerge.ui-scale.v2";
 const TOUCH_HIDDEN_KEY = "submerge.touch-hidden.v1";
+const SKINS_SHORTCUT_KEY = "submerge.skins-shortcut.v1";
 const MAP_POS_KEY = "submerge.map-pos.v1";
 const defaultMapCenter = () => matchMedia("(pointer: coarse)").matches;
 const DEPTH_POS_KEY = "submerge.depth-pos.v1";
@@ -198,10 +204,11 @@ export class UI {
           <button tabindex="-1" id="zen-next" aria-label="Next track">${ICON.next}</button>
           </div>
         </div>
+        <button class="icon-btn skins-btn" id="btn-skins" aria-label="Skins" title="Skins" hidden>${hangerIcon}</button>
         <div class="panel purse" id="purse" role="button" tabindex="-1" aria-label="Open inventory"><div class="money" id="hud-money">$0</div><div class="cargo" id="hud-cargo">Hold empty</div><div class="trash" id="hud-trash" hidden></div></div>
         <div class="hud-btns">
           <button class="icon-btn" id="btn-full" aria-label="Full screen" hidden>${ICON.fullscreen}</button>
-          <button class="icon-btn" id="btn-menu" aria-label="Menu">${ICON.menu}</button>
+          <button class="icon-btn" id="btn-menu" aria-label="Menu">${gearIcon}</button>
         </div>
       </div>
       <div class="prompt" id="prompt" hidden></div>
@@ -234,6 +241,7 @@ export class UI {
       <canvas class="minimap" id="minimap" width="440" height="220"></canvas>
       <div class="map-hot"></div>
       <div class="minimap-tab"><span id="map-zone"></span><button class="dim-switch map-pin on" id="map-pin" type="button" role="switch" tabindex="-1" aria-label="Pin minimap" aria-checked="true" title="Unpin minimap"><span class="dim-icon">${pinIcon}</span><span class="dim-knob"></span></button></div>
+      <button class="sounder" id="sounder" type="button" tabindex="-1" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="4" r="2"/><path d="M6 8.5a6 6 0 0 0 8 0M3.5 12a10 10 0 0 0 13 0M1.5 16a13 13 0 0 0 17 0"/></svg><span><b id="sounder-depth"></b><small id="sounder-note"></small></span></button>
       <div class="debug-upgrades" id="debug-up"></div>
       <div class="overlay" id="modal" hidden></div>`;
     this.modal = $(this.root, "#modal");
@@ -242,7 +250,7 @@ export class UI {
 
     $(this.root, "#debug-up").onclick = (e) => {
       const btn = (e.target as HTMLElement).closest<HTMLButtonElement>(
-        "[data-dbg], [data-zone], [data-all], [data-weights], [data-radio], [data-gear], [data-fast], [data-skin], [data-rain], [data-logo]",
+        "[data-dbg], [data-zone], [data-all], [data-weights], [data-radio], [data-gear], [data-fast], [data-skin], [data-rain], [data-moon], [data-logo]",
       );
       if (!btn) return;
       btn.blur();
@@ -259,6 +267,10 @@ export class UI {
         const order = [null, true, false] as const;
         const at = order.indexOf(this.game.debugRain) + Number(btn.dataset.rain);
         this.game.debugRain = order[(at + order.length) % order.length];
+        return;
+      }
+      if (btn.dataset.moon) {
+        this.game.stepMoon(Number(btn.dataset.moon));
         return;
       }
       if (btn.dataset.fast) {
@@ -315,6 +327,10 @@ export class UI {
     };
 
     $(this.root, "#btn-menu").addEventListener("click", () => this.openMenu());
+    $(this.root, "#btn-skins").addEventListener("click", () => this.openSkins());
+    new ResizeObserver(([purse]) =>
+      $(this.root, "#btn-skins").style.setProperty("--purse-w", `${purse.borderBoxSize[0].inlineSize}px`),
+    ).observe($(this.root, "#purse"));
     addEventListener("keydown", (e) => {
       const t = e.target;
       if (e.code === "KeyE" && !e.repeat && t instanceof HTMLElement && t.tagName === "SUMMARY" && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -358,6 +374,12 @@ export class UI {
       this.trackHeight = $(this.root, "#dm-track").clientHeight;
       this.cache.delete("dm-ppm");
     }).observe($(this.root, "#dm-track"));
+    const sounder = $(this.root, "#sounder");
+    sounder.addEventListener("click", () => {
+      this.sounderMini = !this.sounderMini;
+      localStorage.setItem(SOUNDER_KEY, this.sounderMini ? "mini" : "open");
+      sounder.blur();
+    });
     const dimBtn = $(this.root, "#btn-dim");
     dimBtn.addEventListener("click", () => {
       this.setDim(!this.dim);
@@ -416,6 +438,9 @@ export class UI {
     try {
       this.setTouchHidden(localStorage.getItem(TOUCH_HIDDEN_KEY) === "1", false);
     } catch {}
+    try {
+      this.setSkinsShortcut(localStorage.getItem(SKINS_SHORTCUT_KEY) === "1", false);
+    } catch {}
     this.setupTouch();
     const landing = takeLanding();
     if (!landing) this.showSplash();
@@ -438,6 +463,19 @@ export class UI {
     if (!save) return;
     try {
       localStorage.setItem(TOUCH_HIDDEN_KEY, hidden ? "1" : "0");
+    } catch {}
+  }
+
+  private skinsShortcut = false;
+  private setSkinsShortcut(on: boolean, save = true) {
+    this.skinsShortcut = on;
+    $(this.root, "#btn-skins").hidden = !on;
+    const sw = this.modal.querySelector<HTMLElement>("#skins-shortcut");
+    sw?.classList.toggle("on", on);
+    sw?.setAttribute("aria-checked", String(on));
+    if (!save) return;
+    try {
+      localStorage.setItem(SKINS_SHORTCUT_KEY, on ? "1" : "0");
     } catch {}
   }
 
@@ -658,6 +696,35 @@ export class UI {
   // ---- HUD ---------------------------------------------------------------
 
   private zoneDistance = localStorage.getItem(ZONE_DIST_KEY) !== "0";
+  private sounderMini = localStorage.getItem(SOUNDER_KEY) === "mini";
+
+  /** Whether the depth readout is showing in full, so it can carry the treasure call itself. */
+  get sounderOpen() {
+    return !this.dim && !this.sounderMini && this.game.up.sonar >= STATS.sounderLevel;
+  }
+
+  private updateSounder() {
+    const g = this.game;
+    const el = $(this.root, "#sounder");
+    const reading = g.mode === "docked" && !g.intro && !g.travel && !g.shipBoosting && !this.dim ? g.sounding : null;
+    el.hidden = !reading;
+    if (!reading) {
+      g.sounderHeight = 0;
+      return;
+    }
+    const note = g.valuableBelow ? "Something valuable below!" : reading.warn;
+    this.set("sounder", `${reading.text}|${note}|${this.sounderMini}|${reading.warn}`, () => {
+      $(el, "#sounder-depth").textContent = `Floor ${reading.text}`;
+      $(el, "#sounder-note").textContent = note;
+      el.classList.toggle("mini", this.sounderMini);
+      el.classList.toggle("warn", !!reading.warn);
+      el.setAttribute("aria-label", this.sounderMini ? "Show sea floor depth" : "Hide sea floor depth");
+    });
+    el.style.left = `${g.mast.x}px`;
+    el.style.top = `${g.mast.y}px`;
+    el.style.setProperty("--s", `${g.view.ui}`);
+    g.sounderHeight = el.offsetHeight * g.view.ui;
+  }
   private zenLevels = new Array<number>(ZEN_BARS).fill(0);
   private zenBarEls: HTMLElement[] = [];
 
@@ -702,7 +769,7 @@ export class UI {
     this.set(
       "dbg",
       UPGRADE_ORDER.map((id) => g.save.upgrades[id]).join() +
-        `|${g.save.zone}|${g.mode}|${g.save.weights}|${g.save.radio}|${g.save.candles}|${g.save.scrubbers}|${g.save.electrolysis}|${g.debugFast}|${g.save.skin}|${g.debugRain}|${logoPreview.grate}`,
+        `|${g.save.zone}|${g.mode}|${g.save.weights}|${g.save.radio}|${g.save.candles}|${g.save.scrubbers}|${g.save.electrolysis}|${g.debugFast}|${g.save.skin}|${g.debugRain}|${moonPhase(g.days, g.day)}|${logoPreview.grate}`,
       () => {
         const zone = g.save.zone;
         const prevZone = this.stepZone(zone, -1);
@@ -715,6 +782,7 @@ export class UI {
           `<div class="dbg-row"><button tabindex="-1" data-zone="-1" title="${esc(prevZone === undefined ? "" : label(prevZone))}"${off(prevZone !== undefined)}>◀</button><span><b>Zone ${zoneNumber(zone)}/${ZONES.length - 1}</b><small>${label(zone)}</small></span><button tabindex="-1" data-zone="1" title="${esc(nextZone === undefined ? "" : label(nextZone))}"${off(nextZone !== undefined)}>▶</button></div>` +
           `<div class="dbg-row"><button tabindex="-1" data-fast="0"${g.debugFast ? "" : " disabled"}>−</button><span><b>Dev mode</b><small>${g.debugFast ? "On: fast, lit, wide, map revealed, no clipping, no damage" : "Off"}</small></span><button tabindex="-1" data-fast="1"${g.debugFast ? " disabled" : ""}>+</button></div>` +
           `<div class="dbg-row"><button tabindex="-1" data-rain="-1">◀</button><span><b>Rain</b><small>${g.debugRain === null ? "Auto (follows the cycle)" : g.debugRain ? "Always raining" : "Never"}</small></span><button tabindex="-1" data-rain="1">▶</button></div>` +
+          `<div class="dbg-row"><button tabindex="-1" data-moon="-1">◀</button><span><b>Moon</b><small>${MOON_PHASES[moonPhase(g.days, g.day) * MOON_PHASES.length]}</small></span><button tabindex="-1" data-moon="1">▶</button></div>` +
           `<div class="dbg-row"><button tabindex="-1" data-skin="-1">◀</button><span><b>Skin</b><small>${SKINS[g.save.skin].name}</small></span><button tabindex="-1" data-skin="1">▶</button></div>` +
           // HIDDEN: OceanGate logo row
           // `<div class="dbg-row"><button tabindex="-1" data-logo="-1">◀</button><span><b>OceanGate logo</b><small>${logoPreview.grate ? "OceanGrate" : "Current"}</small></span><button tabindex="-1" data-logo="1">▶</button></div>` +
@@ -738,6 +806,7 @@ export class UI {
             .join("");
       },
     );
+    this.updateSounder();
     this.drawMap();
     this.set("zone", String(g.save.zone), () => {
       $(this.root, "#map-zone").textContent =
@@ -1698,9 +1767,9 @@ export class UI {
         </div>
         ${has && !player ? `<p class="title-save">${this.saveSummary()}</p>` : ""}
         <div class="mode-pick" hidden>
-          <p class="mode-title">Select your difficulty <span class="mode-note">(You can change this any time in the menu.)</span></p>
+          <p class="mode-title">Select your difficulty <span class="mode-note">(Switch between Classic and Casual anytime.)</span></p>
           <div class="mode-options">
-            ${DIFFICULTIES.map((d) => `<div class="mode-card"><button class="mode-option" data-act="mode" data-mode="${d.id}">${avatarSvg(d.icon)}<b>${d.name}</b></button><span class="mode-info" tabindex="0" role="note" aria-label="${d.name}: ${esc(d.blurb)}">${infoIcon}<span class="mode-tip">${d.blurb}</span></span></div>`).join("")}
+            ${DIFFICULTIES.map((d) => `<div class="mode-card"><button class="mode-option" data-act="mode" data-mode="${d.id}">${avatarSvg(d.icon)}<b>${d.name}</b></button><span class="mode-info" tabindex="0" role="note" aria-label="${d.name}: ${esc(d.blurb)}">${infoIcon}</span><span class="mode-tip">${d.blurb}</span></div>`).join("")}
           </div>
         </div>
         <div class="confirm" hidden>
@@ -1710,7 +1779,7 @@ export class UI {
         <div class="title-links">
           <button class="title-icon" data-act="back" aria-label="Back" title="Back" hidden>${backIcon}</button>
           ${playerCount() ? `<button class="title-icon" data-act="players" aria-label="Manage profiles" title="Manage profiles">${peopleIcon}</button>` : ""}
-          <button class="title-icon" data-act="howto" aria-label="How to play" title="How to play">${infoIcon}</button>
+          <button class="title-icon" data-act="howto" aria-label="How to play" title="How to play">${questionIcon}</button>
         </div>
         <p class="version">v${GAME_VERSION}</p>
         </div>
@@ -1947,6 +2016,24 @@ export class UI {
     $(this.root, "#debug-up").style.display = devModeOn() ? "" : "none";
   }
 
+  private progressBadge([have, total]: [number, number]) {
+    return `<span class="drain-badge">${have}/${total}</span>`;
+  }
+
+  private upgradeCount(): [number, number] {
+    const g = this.game;
+    const sv = g.save;
+    const gear = [sv.scrubbers, sv.electrolysis, sv.weights, sv.radio];
+    const have = UPGRADE_ORDER.reduce((n, id) => n + g.owned[id], sv.candles + gear.filter(Boolean).length);
+    const total = UPGRADE_ORDER.reduce((n, id) => n + UPGRADES[id].levels.length - 1, GEAR.candles.max + gear.length);
+    return [have, total];
+  }
+
+  private achievementCount(): [number, number] {
+    const ids = [...ZONES.flatMap((z, i) => (z.trash ? [`trash-${i}`] : [])), "upgraded", "bestiary", "friends"];
+    return [ids.filter((id) => this.game.save.achievements.includes(id)).length, ids.length];
+  }
+
   private upgradeList() {
     const g = this.game;
     return UPGRADE_ORDER.map((id) => {
@@ -2027,6 +2114,18 @@ export class UI {
     });
   }
 
+  private openSkins() {
+    this.openMenu();
+    if (this.modalKind !== "menu") return;
+    const card = $(this.modal, ".card.menu");
+    card.classList.add("instant");
+    $<HTMLDetailsElement>(this.modal, "#catalog-acc").open = true;
+    const skins = $<HTMLDetailsElement>(this.modal, "#skins-acc");
+    skins.open = true;
+    skins.scrollIntoView({ block: "start" });
+    setTimeout(() => card.classList.remove("instant"), 100);
+  }
+
   openMenu() {
     if (this.modalKind === "title") return;
     const g = this.game;
@@ -2074,53 +2173,57 @@ export class UI {
             </ul>
           </details>
         </details>
-                <details class="acc">
-          <summary>Difficulty</summary>
-          <div class="sound-row switch-row"><span>Mode</span><span>${DIFFICULTIES.map((d) => `<button class="btn small ${d.id === g.save.difficulty ? "blue" : "ghost"}" type="button" data-difficulty="${d.id}" aria-pressed="${d.id === g.save.difficulty}">${d.name}</button>`).join(" ")}</span></div>
-          ${DIFFICULTIES.map((d) => `<p class="muted"><b>${d.name}:</b> ${d.blurb}</p>`).join("")}
-        </details>
         <details class="acc">
-          <summary>Sound</summary>
-          <label class="sound-row"><input type="checkbox" id="sound-on" ${g.audio.muted ? "" : "checked"}> Sound on</label>
-          <label class="sound-row">Sound volume <input type="range" id="volume" min="0" max="100" value="${Math.round(g.audio.volume * 100)}" style="--p:${Math.round(g.audio.volume * 100)}%"><span class="range-val">${Math.round(g.audio.volume * 100)}%</span></label>
-          <label class="sound-row">World music volume <input type="range" id="music-volume" min="0" max="100" value="${Math.round(g.audio.musicVolume * 100)}" style="--p:${Math.round(g.audio.musicVolume * 100)}%"><span class="range-val">${Math.round(g.audio.musicVolume * 100)}%</span></label>
-          <label class="sound-row">Submarine music volume <input type="range" id="sub-music-volume" min="0" max="100" value="${Math.round(g.audio.subMusicVolume * 100)}" style="--p:${Math.round(g.audio.subMusicVolume * 100)}%"><span class="range-val">${Math.round(g.audio.subMusicVolume * 100)}%</span></label>
-          <button class="btn small ghost" id="sound-reset" type="button">Reset to default</button>
-        </details>
-        <details class="acc">
-          <summary>Interface</summary>
-          ${this.uiSliderRow("ui-scale", "Interface size", this.uiMaster())}
-          ${UI_GROUPS.filter(({ id }) => id !== "touch" || this.touch).map(({ id, label }) => this.uiSliderRow(`ui-scale-${id}`, label, Math.round(this.uiScales[id] * 100))).join("\n          ")}
-          <div class="sound-row switch-row"><span>Minimap position</span><span>${[["left", "Bottom left"], ["center", "Bottom center"]]
-            .map(([v, t]) => `<button class="btn small ${(v === "center") === this.mapCenter ? "blue" : "ghost"}" type="button" data-map-pos="${v}" aria-pressed="${(v === "center") === this.mapCenter}">${t}</button>`)
-            .join(" ")}</span></div>
-          <div class="sound-row switch-row"><span>Depth meter position</span><span>${[["left", "Left"], ["right", "Right"]]
-            .map(([v, t]) => `<button class="btn small ${(v === "right") === this.depthRight ? "blue" : "ghost"}" type="button" data-depth-pos="${v}" aria-pressed="${(v === "right") === this.depthRight}">${t}</button>`)
-            .join(" ")}</span></div>
-          ${this.touchDetected ? `<div class="sound-row switch-row"><span>Touch controls</span><button class="dim-switch${this.touchHidden ? "" : " on"}" id="touch-controls" type="button" role="switch" aria-checked="${!this.touchHidden}" aria-label="Touch controls"><span class="dim-knob"></span></button></div>` : ""}
-          <p class="muted">The top slider resizes everything at once. The others resize one part each.</p>
-          <button class="btn small ghost" id="ui-scale-reset" type="button">Reset to default</button>
+          <summary>General</summary>
+          <details class="subacc">
+            <summary>Difficulty</summary>
+            ${g.kid ? "" : `<div class="sound-row switch-row"><span>Mode</span><span>${DIFFICULTIES.filter((d) => d.id !== "kid").map((d) => `<button class="btn small ${d.id === g.save.difficulty ? "blue" : "ghost"}" type="button" data-difficulty="${d.id}" aria-pressed="${d.id === g.save.difficulty}">${d.name}</button>`).join(" ")}</span></div>`}
+            ${DIFFICULTIES.filter((d) => (d.id === "kid") === g.kid).map((d) => `<p class="muted"><b>${d.name}:</b> ${d.blurb}</p>`).join("")}
+          </details>
+          <details class="subacc">
+            <summary>Sound</summary>
+            <label class="sound-row"><input type="checkbox" id="sound-on" ${g.audio.muted ? "" : "checked"}> Sound on</label>
+            <label class="sound-row">Sound volume <input type="range" id="volume" min="0" max="100" value="${Math.round(g.audio.volume * 100)}" style="--p:${Math.round(g.audio.volume * 100)}%"><span class="range-val">${Math.round(g.audio.volume * 100)}%</span></label>
+            <label class="sound-row">World music volume <input type="range" id="music-volume" min="0" max="100" value="${Math.round(g.audio.musicVolume * 100)}" style="--p:${Math.round(g.audio.musicVolume * 100)}%"><span class="range-val">${Math.round(g.audio.musicVolume * 100)}%</span></label>
+            <label class="sound-row">Submarine music volume <input type="range" id="sub-music-volume" min="0" max="100" value="${Math.round(g.audio.subMusicVolume * 100)}" style="--p:${Math.round(g.audio.subMusicVolume * 100)}%"><span class="range-val">${Math.round(g.audio.subMusicVolume * 100)}%</span></label>
+            <button class="btn small ghost" id="sound-reset" type="button">Reset to default</button>
+          </details>
+          <details class="subacc">
+            <summary>Interface</summary>
+            ${this.uiSliderRow("ui-scale", "Interface size", this.uiMaster())}
+            ${UI_GROUPS.filter(({ id }) => id !== "touch" || this.touch).map(({ id, label }) => this.uiSliderRow(`ui-scale-${id}`, label, Math.round(this.uiScales[id] * 100))).join("\n          ")}
+            <div class="sound-row switch-row"><span>Minimap position</span><span>${[["left", "Bottom left"], ["center", "Bottom center"]]
+              .map(([v, t]) => `<button class="btn small ${(v === "center") === this.mapCenter ? "blue" : "ghost"}" type="button" data-map-pos="${v}" aria-pressed="${(v === "center") === this.mapCenter}">${t}</button>`)
+              .join(" ")}</span></div>
+            <div class="sound-row switch-row"><span>Depth meter position</span><span>${[["left", "Left"], ["right", "Right"]]
+              .map(([v, t]) => `<button class="btn small ${(v === "right") === this.depthRight ? "blue" : "ghost"}" type="button" data-depth-pos="${v}" aria-pressed="${(v === "right") === this.depthRight}">${t}</button>`)
+              .join(" ")}</span></div>
+            ${this.touchDetected ? `<div class="sound-row switch-row"><span>Touch controls</span><button class="dim-switch${this.touchHidden ? "" : " on"}" id="touch-controls" type="button" role="switch" aria-checked="${!this.touchHidden}" aria-label="Touch controls"><span class="dim-knob"></span></button></div>` : ""}
+            <div class="sound-row switch-row"><span>Show skins shortcut</span><button class="dim-switch${this.skinsShortcut ? " on" : ""}" id="skins-shortcut" type="button" role="switch" aria-checked="${this.skinsShortcut}" aria-label="Show skins shortcut"><span class="dim-knob"></span></button></div>
+            <p class="muted">The top slider resizes everything at once. The others resize one part each.</p>
+            <button class="btn small ghost" id="ui-scale-reset" type="button">Reset to default</button>
+          </details>
         </details>
         <details class="acc" id="catalog-acc">
           <summary>Game progress</summary>
           <details class="subacc" id="upgrades-acc">
-            <summary>Upgrades</summary>
+            <summary>Upgrades ${this.progressBadge(this.upgradeCount())}</summary>
             <p class="muted">Collect treasure on your dives, then sell it at island shops to earn money. Spend it there on upgrades for your sub. Different shops stock different upgrades, so visit more than one.</p>
             <ul class="upg-sum" id="upg-list" style="--pips:${Math.max(...UPGRADE_ORDER.map((id) => UPGRADES[id].levels.length))}">${this.upgradeList()}</ul>
             <p class="muted" id="upg-msg">Hover a light to see that level; click one you own to wear it. Click gear, or each candle, to switch it off or on. Lights past your latest purchase are not bought yet.</p>
           </details>
           <details class="subacc" id="creatures-acc">
-            <summary>Creatures <span class="drain-badge">${g.save.seen.length}/${BESTIARY.length}</span></summary>
+            <summary>Creatures ${this.progressBadge([g.save.seen.length, BESTIARY.length])}</summary>
             <p class="muted">Every animal you spot on a dive is added here. In dark water you have to catch it in your spotlight.</p>
             <p class="key"><span class="dot ok"></span>Harmless <span class="dot bad"></span>Dangerous</p>
             <ul class="bestiary">${this.bestiaryList()}</ul>
           </details>
           <details class="subacc" id="skins-acc">
-            <summary>Skins</summary>
+            <summary>Skins ${this.progressBadge([SKIN_ORDER.filter((id) => g.save.skins.includes(id)).length, SKIN_ORDER.length])}</summary>
             <div class="skin-list" id="skin-list">${this.skinList()}</div>
           </details>
           <details class="subacc">
-            <summary>Achievements</summary>
+            <summary>Achievements ${this.progressBadge(this.achievementCount())}</summary>
             <ul class="ach">${ZONES.map((z, i) => ({ z, i }))
               .filter(({ z }) => z.trash)
               .map(({ z, i }) => {
@@ -2250,6 +2353,7 @@ export class UI {
         ($(this.modal, "#sound-on") as HTMLInputElement).checked = true;
       }
       if (target.closest("#touch-controls")) this.setTouchHidden(!this.touchHidden);
+      if (target.closest("#skins-shortcut")) this.setSkinsShortcut(!this.skinsShortcut);
       const mode = target.closest<HTMLElement>("[data-difficulty]");
       if (mode) {
         g.setDifficulty(mode.dataset.difficulty as Difficulty);
@@ -2271,6 +2375,7 @@ export class UI {
           localStorage.removeItem(DEPTH_POS_KEY);
         } catch {}
         this.setTouchHidden(false);
+        this.setSkinsShortcut(false);
         try {
           localStorage.removeItem(MAP_POS_KEY);
         } catch {}

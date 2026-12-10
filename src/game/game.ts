@@ -426,6 +426,14 @@ export class Game {
   warning = false;
   /** 0..1, how strongly the ship's mast light signals valuable treasure below. */
   treasureAlert = 0;
+  valuableBelow = false;
+  /** Seconds the ship has been sitting still. */
+  private shipStill = 0;
+  /** When the ship's last downward ping went out. */
+  pingAt = -99;
+  /** Where the depth readout sits above the mast, in CSS px, and how tall it is (0 when hidden). */
+  readonly mast = { x: 0, y: 0 };
+  sounderHeight = 0;
   /** The dive weights are strapped on, and whether they were let go this dive. */
   /** Whether the spotlight is switched on right now, and how bright it is (it eases in and out). */
   lampOn = false;
@@ -734,6 +742,28 @@ export class Game {
   get canBoost() {
     return this.up.propeller >= 1;
   }
+  /** The ship's estimate of the floor depth under the crane, with a hull warning, or null without the sonar for it. */
+  get sounding() {
+    const level = this.up.sonar;
+    if (level < STATS.sounderLevel) return null;
+    const depth = this.world.floorAt(this.sub.x) / PX_PER_M;
+    const limit = STATS.sounderLimit[level];
+    const rating = this.depthRating;
+    const deeper = "Deeper than your hull";
+    const m = (n: number) => n.toLocaleString("en-US");
+    if (depth > limit) return { text: "???", warn: rating < limit ? deeper : "" };
+    const shallow = depth < STATS.shallowSounding;
+    if (level >= STATS.preciseSounderLevel && (shallow || this.shipStill >= STATS.soundingSettle)) return { text: `${m(Math.round(depth))} m`, warn: depth > rating ? deeper : "" };
+    if (shallow) return { text: `≈ ${m(Math.round(depth / 5) * 5)} m`, warn: depth > rating ? deeper : "" };
+    const band = depth < 200 ? 20 : depth < 1000 ? 50 : 200;
+    const low = Math.floor(depth / band) * band;
+    return { text: `${m(low)}–${m(low + band)} m`, warn: low >= rating ? deeper : low + band > rating ? "Could be too deep" : "" };
+  }
+
+  get shipBoosting() {
+    return this.boost > 0.1;
+  }
+
   get depthRating() {
     return this.save.skin === "ulysses" ? ULYSSES_DEPTH_RATING : this.isShark ? SHARK_DEPTH_RATING : this.save.skin === "challenger" ? CHALLENGER_DEPTH_RATING : STATS.depthRating[this.up.plating];
   }
@@ -993,7 +1023,7 @@ export class Game {
     if (this.exploredZone !== w.index) {
       this.syncExplored();
       this.exploredZone = w.index;
-      this.explored = new Explored(w.width, w.maxFloor + 100, this.save.explored[w.index], w.def.layoutWidth);
+      this.explored = new Explored(w.width, w.maxFloor + 100, this.save.explored[w.index], w.def.stretch);
     }
     const diving = this.mode === "diving";
     const x = diving ? this.sub.x : this.ship.x;
@@ -1062,21 +1092,26 @@ export class Game {
   }
 
   newGame(difficulty: Difficulty) {
-    this.loadGame({ ...newSave(), difficulty });
+    this.loadGame(newSave(difficulty));
   }
 
-  get casual() {
-    return this.save.difficulty === "casual";
+  get kid() {
+    return this.save.difficulty === "kid";
+  }
+
+  get airPocketsOpen() {
+    return this.save.difficulty !== "challenge";
   }
 
   setDifficulty(difficulty: Difficulty) {
+    if (this.kid || difficulty === "kid") return;
     this.save.difficulty = difficulty;
     const s = this.sub;
     const w = this.world;
     const buried = () => w.caveHit(s.x, s.y, this.subHalf, this.subAbove, this.subBelow);
     const pocket = w.airPockets.find((p) => Math.abs(s.x - p.x) < p.r * 1.5);
     const wasBuried = buried();
-    w.setAirPockets(this.casual);
+    w.setAirPockets(this.airPocketsOpen);
     // Filling in a pocket around the sub would bury it, so it drops back to the tunnel below.
     if (this.mode === "diving" && pocket && !wasBuried && w.inCave(s.x) && buried()) {
       s.x = pocket.x;
@@ -1446,6 +1481,7 @@ export class Game {
       1 + BOOST_ENGINE_VOLUME * this.boost,
       1 + BOOST_ENGINE_PITCH * this.boost,
     );
+    this.audio.setMenu(this.intro);
     this.audio.setMusicOff(!!this.world.def.space);
     if (this.mode !== "diving") this.audio.zenPause();
     this.audio.setNightMusic(daylight(this.day).night > 0.5);
@@ -1497,7 +1533,7 @@ export class Game {
       ...this.world.def.islands.map((isl) => Math.abs(isl.x - listenX)),
     );
     const daytime = !this.world.def.space && daylight(this.day).night < 0.5;
-    this.audio.gulls(dt, daytime ? clamp(1 - islandDist / GULL_EARSHOT, 0, 1) : 0);
+    this.audio.gulls(dt, daytime && !this.intro ? clamp(1 - islandDist / GULL_EARSHOT, 0, 1) : 0);
     this.audio.musicTick(dt, this.depthM);
     this.audio.gullMuffleTick(dt, this.depthM);
     const [dim, full] = this.world.def.darkness;
@@ -1673,13 +1709,16 @@ export class Game {
     this.emitWake(dt, Math.abs(this.ship.vx) / 280);
     this.placeDockedSub();
 
-    const over = this.world.items.some(
+    const over = this.up.sonar >= STATS.shipDetectorLevel && this.world.items.some(
       (it) =>
         it.alive &&
         ITEMS[it.kind].value >= VALUABLE_TREASURE &&
         Math.abs(it.x - this.ship.x) < TREASURE_DETECT_RANGE,
     );
-    this.pinSpeech("treasure", over, "Something valuable below!", "#F6C445");
+    this.shipStill = Math.abs(this.ship.vx) < 15 ? this.shipStill + dt : 0;
+    this.valuableBelow = over;
+    if (!this.shipBoosting && this.t - this.pingAt >= STATS.sonarInterval[this.up.sonar]) this.pingAt = this.t;
+    this.pinSpeech("treasure", over && !this.ui.sounderOpen && !this.shipBoosting, "Something valuable below!", "#F6C445");
     this.treasureAlert += ((over ? 1 : 0) - this.treasureAlert) * damp(6, dt);
 
     if (this.input.pressed("dive") || this.input.pressed("down")) this.lowering = true;
@@ -2184,6 +2223,13 @@ export class Game {
 
     if (!this.debugFast) this.collideIce(px, py);
 
+    // Never lifts a sub that is already deeper, which could put it inside rock.
+    const kidFloor = Math.max(this.depthRating * PX_PER_M, py);
+    if (this.kid && !this.debugFast && s.y > kidFloor) {
+      s.y = kidFloor;
+      s.vy = Math.min(0, s.vy);
+    }
+
     if (this.depthHeld && !this.holdSteering && Math.abs(s.y - this.holdY) > 120) this.releaseDepth();
     if (Math.abs(a.x) > 0.2) s.facing = a.x > 0 ? 1 : -1;
     const lean =
@@ -2255,7 +2301,7 @@ export class Game {
     this.save.stats.deepest = Math.max(this.save.stats.deepest, Math.floor(depth));
     this.warning =
       (!surfaced && s.oxygen < this.airWarnAt) ||
-      depth > this.depthRating - 10;
+      (!this.kid && depth > this.depthRating - 10);
     this.audio.depthCreaks(this.depthRating - depth);
     this.pinSpeech(
       "rudders",
@@ -2268,12 +2314,20 @@ export class Game {
     const metersLeft = this.depthRating - depth;
     if (metersLeft > STATS.deepWarning[this.up.plating] || s.vy < -10) this.deepWarned = false;
     else if (s.vy > 10) this.deepWarned = true;
-    this.pinSpeech(
-      "depth",
-      metersLeft <= 0 || this.deepWarned,
-      metersLeft <= 0 ? "Too deep! Head up now!" : "We're going too deep!",
-      "#E5484D",
-    );
+    if (this.kid)
+      this.pinSpeech(
+        "depth",
+        metersLeft <= 1,
+        this.up.plating < STATS.depthRating.length - 1 ? "That's as deep as we can go. We need more plating!" : "That's as deep as we can go!",
+        "#6CC5F0",
+      );
+    else
+      this.pinSpeech(
+        "depth",
+        metersLeft <= 0 || this.deepWarned,
+        metersLeft <= 0 ? "Too deep! Head up now!" : "We're going too deep!",
+        "#E5484D",
+      );
     const airFrac = s.oxygen / this.maxOxygen;
     const batteryFrac = s.battery / this.maxBattery;
     const candles = this.candlesLeft;
@@ -2301,7 +2355,7 @@ export class Game {
     this.lowBattery = batteryFrac <= 0.2;
     this.pinSpeech("battery", this.lowBattery && s.battery > 0, "Battery is at 20%!", "#E5484D");
     this.batteryBeep = this.lowBattery && s.battery > 0;
-    if (depth > this.depthRating) {
+    if (depth > this.depthRating && !this.kid) {
       s.stress += dt;
       this.shake = Math.max(this.shake, 0.08);
       if (s.stress >= 3) {
@@ -2359,7 +2413,7 @@ export class Game {
       if ((it.x - s.x) ** 2 + (it.y - s.y) ** 2 < r * r || (it.x - s.x) ** 2 + (it.y - foot) ** 2 < r * r) this.collect(it);
     }
     const stone = this.world.stone;
-    if (stone && !this.save.portal && allAchievementsEarned(this.save) && Math.hypot(stone.x - s.x, stone.y - s.y) < SUB_RADIUS + 30) this.takeStone(stone);
+    if (stone && !this.save.portal && allAchievementsEarned(this.save) && [s.y, s.y + this.subBelow - 26].some((y) => Math.hypot(stone.x - s.x, stone.y - y) < SUB_RADIUS + 30)) this.takeStone(stone);
 
     this.updateSonar(dt);
 
@@ -2965,7 +3019,7 @@ export class Game {
       s.y = py;
       this.sinkSpeed = null;
       this.audio.hit(0.5);
-    } else if (this.depthM > this.depthRating) {
+    } else if (this.depthM > this.depthRating && !this.kid) {
       this.sinkSpeed = null;
       this.audio.play("implosion", 1, 0, 1.5);
       this.startImplodeGlitch();
@@ -3100,8 +3154,8 @@ export class Game {
     }
     const lostValue = this.cargoValue();
     const lostCount = this.cargoCount();
-    this.lostCargo = lostCount && reason !== "leviathan" ? { ...this.save.cargo } : null;
-    this.save.cargo = {};
+    this.lostCargo = lostCount && !this.kid && reason !== "leviathan" ? { ...this.save.cargo } : null;
+    if (!this.kid) this.save.cargo = {};
     this.persist();
     const titles: Record<WreckReason, string> = {
       shark: "Great white attack!",
@@ -3167,7 +3221,9 @@ export class Game {
       oxygen:
         "A sealed sub has no endless air. Once the oxygen runs out, carbon dioxide (CO₂) builds up to toxic levels and the cabin becomes unbreathable. Head back up to refill your air.",
     };
-    const lost = lostCount
+    const lost = this.kid
+      ? lostCount ? "Your haul is safe." : ""
+      : lostCount
       ? `You lost ${lostCount} ${lostCount === 1 ? "item" : "items"} worth ${money(lostValue)}.${reason === "leviathan" ? "" : " You can salvage them from the wreck."}`
       : "Luckily your hold was empty.";
     this.save.stats.deaths++;
@@ -3180,7 +3236,7 @@ export class Game {
       if (reason !== "pressure") this.deathGlitch = DEATH_GLITCH_DELAY;
       this.ui.showMessage(
         titles[reason],
-        `Return to the ship. ${lost}`,
+        `Return to the ship. ${lost}`.trim(),
         tips[reason],
         () => this.recover(),
         () => {
@@ -3250,7 +3306,7 @@ export class Game {
     if (!this.save.achievements.includes("friends") && !world.def.catalog) world.creatures.splice(0, world.creatures.length, ...world.creatures.filter((c) => c.duo || !isReefFish(c.kind)));
     const back = REGROW_KINDS.flatMap((k) => world.regrow(k));
     if (back.length) this.save.caveLoot[zone] = (this.save.caveLoot[zone] ?? []).filter((s) => !back.includes(s));
-    world.setAirPockets(this.casual);
+    world.setAirPockets(this.airPocketsOpen);
     return world;
   }
 
@@ -3356,6 +3412,13 @@ export class Game {
     this.emitBubbles(it.x, it.y, 6, 20);
     if (this.cargoCount() === this.cargoCap - 1) this.say("Room for one more. Let's make it count.", "#F7C948");
     return true;
+  }
+
+  /** Test panel: jumps to midnight of the next or previous moon phase. */
+  stepMoon(step: number) {
+    const night = Math.round(this.days - this.day) + (this.day >= 0.5 ? 1 : 0);
+    this.days = night + step < 0 ? night + step + 8 : night + step;
+    this.day = 0;
   }
 
   /** True when it is dark at the surface: night, or always on a moon. */
