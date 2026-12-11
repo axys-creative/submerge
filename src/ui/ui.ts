@@ -98,6 +98,9 @@ const UI_GROUPS = [
   { id: "touch", label: "Touch controls" },
 ] as const;
 type UiGroup = (typeof UI_GROUPS)[number]["id"];
+const PHONE_LANDSCAPE = "(pointer: coarse) and (orientation: landscape) and (max-height: 520px)";
+const defaultUiScales = (): Record<UiGroup, number> =>
+  matchMedia(PHONE_LANDSCAPE).matches ? { hud: 70, depth: 70, map: 80, touch: 80 } : { hud: 100, depth: 100, map: 100, touch: 100 };
 const UI_SCALE_MIN = 50;
 const UI_SCALE_MAX = 150;
 const MAX_TEST_LEVEL = 3;
@@ -424,8 +427,10 @@ export class UI {
     try {
       const saved = JSON.parse(localStorage.getItem(UI_SCALE_KEY) ?? "null");
       const old = Number(localStorage.getItem(UI_SCALE_OLD_KEY));
-      for (const { id } of UI_GROUPS) this.setUiScale(id, saved?.[id] ?? (old || 100), false);
+      this.uiChosen = saved ?? (old ? Object.fromEntries(UI_GROUPS.map(({ id }) => [id, old])) : {});
     } catch {}
+    this.applyUiScales();
+    matchMedia(PHONE_LANDSCAPE).addEventListener("change", () => this.applyUiScales());
     let mapCenter = defaultMapCenter();
     try {
       const pos = localStorage.getItem(MAP_POS_KEY);
@@ -512,17 +517,34 @@ export class UI {
   }
 
   private uiScales: Record<UiGroup, number> = { hud: 1, depth: 1, map: 1, touch: 1 };
+  private uiChosen: Partial<Record<UiGroup, number>> = {};
   private setUiScale(group: UiGroup, percent: number, save = true) {
     const p = Math.min(UI_SCALE_MAX, Math.max(UI_SCALE_MIN, Number.isFinite(percent) ? percent : 100));
     this.uiScales[group] = p / 100;
     this.root.style.setProperty(`--ui-${group}`, String(p / 100));
     if (!save) return;
+    this.uiChosen[group] = p;
     try {
-      localStorage.setItem(
-        UI_SCALE_KEY,
-        JSON.stringify(Object.fromEntries(UI_GROUPS.map(({ id }) => [id, Math.round(this.uiScales[id] * 100)]))),
-      );
+      localStorage.setItem(UI_SCALE_KEY, JSON.stringify(this.uiChosen));
     } catch {}
+  }
+
+  private applyUiScales() {
+    const defaults = defaultUiScales();
+    for (const { id } of UI_GROUPS) {
+      this.setUiScale(id, this.uiChosen[id] ?? defaults[id], false);
+      this.syncSlider(`ui-scale-${id}`, Math.round(this.uiScales[id] * 100));
+    }
+    this.syncSlider("ui-scale", this.uiMaster());
+  }
+
+  private resetUiScales() {
+    this.uiChosen = {};
+    try {
+      localStorage.removeItem(UI_SCALE_KEY);
+      localStorage.removeItem(UI_SCALE_OLD_KEY);
+    } catch {}
+    this.applyUiScales();
   }
 
   private uiMaster() {
@@ -1455,6 +1477,8 @@ export class UI {
     };
     if (matchMedia("(pointer: coarse)").matches) enable();
     addEventListener("touchstart", enable, { passive: true });
+    // iOS double-tap zoom ignores touch-action: none; pointer events still fire.
+    $(this.root, "#touch").addEventListener("touchstart", (e) => e.preventDefault(), { passive: false });
 
     const zone = $(this.root, "#stick-zone");
     const stick = $(this.root, "#stick");
@@ -2369,7 +2393,7 @@ export class UI {
       const depthPos = target.closest<HTMLElement>("[data-depth-pos]");
       if (depthPos) this.setDepthRight(depthPos.dataset.depthPos === "right");
       if (target.closest("#ui-scale-reset")) {
-        this.setAllUiScales(100);
+        this.resetUiScales();
         this.setDepthRight(false, false);
         try {
           localStorage.removeItem(DEPTH_POS_KEY);

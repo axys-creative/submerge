@@ -151,8 +151,14 @@ kbd.tap-b {
   position: relative;
   grid-area: vitals;
   display: grid;
-  gap: 6px;
+  row-gap: 0;
   width: 172px;
+}
+
+/* margins, not grid gap: a switch collapsed while docked would still get its gap */
+.vitals > .dials,
+.seg {
+  margin-top: 6px;
 }
 
 .vitals-top {
@@ -932,6 +938,10 @@ textarea:focus {
     gap: 0;
   }
 
+  body.is-touch .title-screen:has(.mode-pick:not([hidden])) {
+    grid-template-rows: 1fr auto auto;
+  }
+
   body.is-touch .title-brand {
     grid-row: 2;
   }
@@ -945,8 +955,17 @@ textarea:focus {
     padding-top: 24px;
   }
 
+  /* translate each piece: a negative margin is lost when tall content sizes the row */
+  body.is-touch .title-screen:has(.title-player) :is(.title-brand, .title-rest > :not(.version)) {
+    translate: 0 -24px;
+  }
+
   body.is-touch .title-rest:has(.title-player) {
     padding-top: 6px;
+  }
+
+  body.is-touch .title-rest:has(.title-player) .title-links {
+    margin-top: 12px;
   }
 
   body.is-touch .title-player + .title-actions {
@@ -1037,6 +1056,8 @@ textarea:focus {
 }
 
 .mode-pick {
+  position: relative;
+  z-index: 1;
   display: grid;
   justify-items: center;
   gap: 10px;
@@ -2505,8 +2526,8 @@ textarea:focus {
 }
 
 .is-touch .dial {
-  width: 42px;
-  height: 42px;
+  width: 50px;
+  height: 50px;
 }
 
 .is-touch .dial.big {
@@ -2515,18 +2536,22 @@ textarea:focus {
 }
 
 .is-touch .dial > svg:not(.ring) {
-  width: 14px;
-  height: 14px;
+  width: 17px;
+  height: 17px;
 }
 
 .is-touch .vitals {
-  width: 172px;
+  width: 128px;
   padding: 6px 8px;
+}
+
+.is-touch .vitals:has(.seg:not([hidden], .away)) {
+  width: 172px;
 }
 
 .is-touch .dials {
   justify-content: center;
-  gap: 28px;
+  gap: 8px;
 }
 
 .is-touch .hull-row {
@@ -3143,7 +3168,7 @@ body:not(.is-touch) .vitals:has(#sonar-seg > span:hover) #pop-sonar {
   opacity: 0;
   transform: translateY(-6px);
   max-height: 0;
-  margin-top: -6px;
+  margin-top: 0;
   padding-block: 0;
   pointer-events: none;
 }
@@ -4046,6 +4071,9 @@ body:not(.is-touch) #ui.map-unpinned:has(.map-hot:hover, .minimap:hover, .minima
     gap: 6px;
     min-width: 96px;
   }
+  body.is-touch .vitals .seg {
+    margin-top: 0;
+  }
 }
 
 /* Settings menu text on touch screens: descriptions sit a few pixels under the accordion labels */
@@ -4686,8 +4714,71 @@ body:not(.is-touch) #ui.map-center .prompt {
   }
 }
 
+@media (orientation: landscape) and (max-height: 520px) {
+  body.is-touch .card.player-form {
+    width: min(320px, 100%);
+    gap: 7px;
+    padding: 14px 16px;
+  }
+
+  body.is-touch .card.player-form h2 {
+    font-size: 18px;
+  }
+
+  body.is-touch .player-form label[for='player-name'],
+  body.is-touch .avatar-pick legend {
+    font-size: 13px;
+  }
+
+  /* under 16px, iOS zooms the page on focus */
+  body.is-touch #player-name {
+    padding: 5px 10px;
+    border-radius: 10px;
+    font-size: 16px;
+  }
+
+  body.is-touch .avatar-pick legend {
+    margin-bottom: 5px;
+  }
+
+  body.is-touch .avatar-row {
+    gap: 6px;
+  }
+
+  body.is-touch .avatar-arrow {
+    width: 26px;
+  }
+
+  body.is-touch .avatar-arrow svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  body.is-touch .avatar-pick label {
+    gap: 2px;
+    padding-block: 5px;
+    border-width: 2px;
+    border-radius: 10px;
+    font-size: 10px;
+  }
+
+  body.is-touch .avatar-pick .avatar {
+    width: 33px;
+    height: 22px;
+  }
+
+  body.is-touch .player-form .row {
+    margin-top: 4px;
+  }
+
+  body.is-touch .player-form .btn {
+    padding: 8px 16px;
+    font-size: 14px;
+  }
+}
+
 .title-screen .version {
-  position: absolute;
+  position: fixed;
   right: max(14px, env(safe-area-inset-right, 0px));
   bottom: calc(env(safe-area-inset-bottom, 0px) + 10px);
 }
