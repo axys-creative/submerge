@@ -4,7 +4,7 @@ import { BONE_KINDS, type BoneKind } from "../art/bones";
 import { debrisColors, sternStretch, bumperShape, hasBumpers } from "../art/sub";
 import { kelpHeight } from "../art/scenery";
 import { Input } from "./input";
-import { World, FLOOR_SLOT, CHEST_SLOT, MAX_SLOPE, type Creature, type ItemInst } from "./world";
+import { World, FLOOR_SLOT, CHEST_SLOT, MAX_SLOPE, CLIMB_PROBE, climbPace, type Creature, type ItemInst } from "./world";
 import { updateWreckFx } from "./wreckfx";
 import { updateCreature } from "./creatures";
 import { DAY_SECONDS, NOON, START_DAY, daylight } from "../render/daylight";
@@ -2184,7 +2184,9 @@ export class Game {
     } else if (this.world.inCave(s.x) && this.world.inCave(px)) {
       this.collideCave(px, py);
     } else {
-      if (this.world.blocked(px, s.x, s.y, this.subHalf, this.subBelow)) {
+      const pace = this.world.floorPace(px, s.x, s.y, this.subHalf, this.subBelow);
+      if (pace > 0) s.x = px + (s.x - px) * pace;
+      else {
         this.bump(Math.abs(s.vx));
         const cx = px + Math.sign(s.vx) * this.subHalf;
         const fy = this.world.floorAt(cx);
@@ -2196,7 +2198,7 @@ export class Game {
       }
       const clearAt = (x: number) => this.world.clearFloorAt(x, this.subHalf) - this.subBelow;
       if (s.y > clearAt(s.x)) {
-        const steep = Math.abs(clearAt(s.x + 8) - clearAt(s.x - 8)) / 16 > MAX_SLOPE;
+        const steep = Math.abs(clearAt(s.x + CLIMB_PROBE / 2) - clearAt(s.x - CLIMB_PROBE / 2)) > CLIMB_PROBE;
         let pushed = false;
         for (let d = 4; steep && !pushed && d <= 64; d += 4) {
           for (const dir of [1, -1]) {
@@ -2815,16 +2817,23 @@ export class Game {
     }
   }
 
-  /** Slides the sub along tunnel walls: each axis is tried alone, and a blocked one is undone. */
+  /** Slides the sub along tunnel walls: each axis is tried alone, a blocked one is undone, and gentle rises are climbed. */
   private collideCave(px: number, py: number) {
     const s = this.sub;
     const w = this.world;
     const [half, above, below] = [this.subHalf, this.subAbove, this.subBelow];
     if (w.caveHit(px, py, half, above, below)) return;
-    const nx = s.x;
+    let nx = s.x;
     const ny = s.y;
     s.y = py;
+    let lift = 0;
     if (w.caveHit(nx, py, half, above, below)) {
+      const climb = this.caveClimb(px, py, nx);
+      lift = climb.lift;
+      if (lift >= 0) s.x = nx = climb.x;
+    }
+    if (lift < 0) {
+      lift = 0;
       this.bump(Math.abs(s.vx));
       const cx = px + Math.sign(s.vx) * half;
       const [nx, ny] = w.surfaceNormal(cx, s.y, [-Math.sign(s.vx), 0]);
@@ -2832,15 +2841,30 @@ export class Game {
       s.x = px;
       s.vx = 0;
     }
-    s.y = ny;
-    if (w.caveHit(s.x, ny, half, above, below)) {
+    s.y = ny - lift;
+    if (w.caveHit(s.x, s.y, half, above, below)) {
       this.bump(Math.abs(s.vy));
       const cy = py + Math.sign(s.vy) * (s.vy > 0 ? below : above);
       const [nx, ny] = w.surfaceNormal(s.x, cy, [0, -Math.sign(s.vy)]);
       this.kickUpDust(s.x, cy, nx, ny, Math.abs(s.vy));
-      s.y = py;
+      s.y = py - lift;
       s.vy *= -0.2;
     }
+  }
+
+  /** Where a move from px to nx up a rise ends and how far it lifts the sub; a lift of -1 means too steep. */
+  private caveClimb(px: number, py: number, nx: number) {
+    const max = CLIMB_PROBE * MAX_SLOPE;
+    const lift = (x: number) => {
+      for (let d = 0; d <= max; d += 0.5) {
+        if (!this.world.caveHit(x, py - d, this.subHalf, this.subAbove, this.subBelow)) return d;
+      }
+      return -1;
+    };
+    const rise = lift(px + Math.sign(nx - px) * CLIMB_PROBE);
+    if (rise < 0) return { x: px, lift: -1 };
+    const x = px + (nx - px) * climbPace(rise);
+    return { x, lift: lift(x) };
   }
 
   /** The circles that make up an animal's body for bumping into. */

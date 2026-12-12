@@ -58,7 +58,7 @@ Air gear is set by `gear` on the island in `src/data/zones.ts`, and the dive wei
 
 ## Night sky
 
-Drawn by `src/render/nightSky.ts`: fine star dust, small four-point diamonds, a few stars with glare rays and a faint milky way (star shapes and the milky way are painted once and reused). A rare shooting star (`SHOOT_EVERY`, `SHOOT_CHANCE`) and a distant airplane with blinking lights (`PLANE_*`) cross it. The moon moves one phase per night through eight phases (`moonPhase` in `src/render/daylight.ts`, from `save.days`, so it is the same in every zone); the first night is a waxing crescent, and the moonlight rays underwater are fainter on thinner moons. Looks only. The airless Crimson Sea gets just a few diamonds. The Moon row in the test panel jumps to midnight of another phase.
+Drawn by `src/render/nightSky.ts`: fine star dust, small four-point diamonds, a few stars with glare rays and a faint milky way (star shapes and the milky way are painted once and reused). A rare shooting star (`SHOOT_EVERY`, `SHOOT_CHANCE`) and a distant airplane with blinking lights (`PLANE_*`, none over Frozen Expanse) cross it. The moon moves one phase per night through eight phases (`moonPhase` in `src/render/daylight.ts`, from `save.days`, so it is the same in every zone); the first night is a waxing crescent, and the moonlight rays underwater are fainter on thinner moons. Looks only. The airless Crimson Sea gets just a few diamonds. The Moon row in the test panel jumps to midnight of another phase.
 
 ## Choppy sea
 
@@ -105,6 +105,10 @@ Only 60% of the gold coins rolled for the floor and caves are laid (`COIN_KEEP` 
 Gold coins never lie alone in a cave below 1,200 m (`COIN_CAVE_LIMIT` in `src/game/world.ts`): a fixed `coin` or random roll in a passage that deep becomes another treasure. Coins on the open sea floor at any depth and coins beside a chest are unaffected.
 
 Midnight Trench and Abyssal Plains also have `caveIdol`: each game, each zone has a 50% chance (`CAVE_IDOL_CHANCE` in `src/game/world.ts`) of a Sunken Idol in one of its cave chambers.
+
+## Floor climbing
+
+Driving along the bottom, the sub keeps full speed on rises up to 15°, slows steadily to half speed from there to 30°, and stops at anything steeper (`climbPace` and `MAX_SLOPE` in `src/game/world.ts`, judged over `CLIMB_PROBE` px so small bumps don't count). Same on open floor (`World.floorPace`) and over and inside caves (`caveClimb` in `src/game/game.ts`).
 
 ## Turning
 

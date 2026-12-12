@@ -76,7 +76,7 @@ const GATE_ORB = { x: 55.4, y: 0, r: 7 };
 /** The capsule skin's small D-shaped viewport in its dome. */
 const CAPSULE_VIEWPORT = { x: 40, y: 0 };
 /** The capsule skin's round viewport in the side of its tube. */
-export const CAPSULE_SIDE_VIEWPORT = { x: -11, y: 0 };
+export const CAPSULE_SIDE_VIEWPORT = { x: -2, y: 0 };
 /** Where the sonar sits on the tower. */
 const SONAR_MOUNT = { x: 17, y: -29 };
 /** Where the OceanGate skin's sonar sits: on the hull's top edge, above the logo near the rear. */
@@ -423,7 +423,7 @@ export function drawSub(ctx: CanvasRenderingContext2D, up: Loadout, t: number, p
   part('lamp', () => drawLamp(ctx, up.light));
   if (up.light === 3) part('rearLamp', () => rear(() => drawRearLamp(ctx)));
   part('sonar', () => (capsule ? drawSonar(ctx, up.sonar, CAPSULE_SONAR_MOUNT, () => CAPSULE_SONAR_MOUNT.y) : drawSonar(ctx, up.sonar)));
-  if (gear?.scrubbers) part('scrubber', () => rear(() => (capsule ? (ctx.translate(10, 0), drawScrubber(ctx, facing)) : drawScrubber(ctx, facing))));
+  if (gear?.scrubbers) part('scrubber', () => (capsule ? (ctx.translate(-2, 0), drawScrubber(ctx, facing)) : rear(() => drawScrubber(ctx, facing))));
   if (gear?.electrolysis) part('electro', () => drawElectrolysis(ctx, t, facing));
   if (gear?.radio) part('radio', () => (capsule && ctx.translate(-2, -1), drawRadioMast(ctx)));
   if (gear?.candles || gear?.rack) part('candles', () => drawCandles(ctx, gear.candles));

@@ -215,7 +215,7 @@ export const UPGRADES: Record<UpgradeId, UpgradeDef> = {
         name: "Twin Blade",
         cost: 300,
         effect: `${times(STATS.speed[1])} speed`,
-        perk: { text: "Sub boost unlocked: boost with", key: "Shift" },
+        perk: { text: "Sub boost unlocked", key: "Shift" },
         drain: `Drains the battery ${times(STATS.speed[1] * STATS.driveDrain[1])} faster`,
       },
       {

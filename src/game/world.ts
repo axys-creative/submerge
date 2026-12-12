@@ -143,7 +143,18 @@ const MAX_HULKS = 6;
 const MAX_SCRAPS = 60;
 
 /** Steepest ground (rise over run) that can be climbed by sliding along it. */
-export const MAX_SLOPE = 1;
+export const MAX_SLOPE = Math.tan((30 * Math.PI) / 180);
+const EASY_SLOPE = Math.tan((15 * Math.PI) / 180);
+/** Share of normal speed left on a slope just short of MAX_SLOPE. */
+const STEEPEST_PACE = 0.5;
+/** Slope is judged over this many px, so small bumps never stop the sub. */
+export const CLIMB_PROBE = 24;
+/** Speed factor for climbing `rise` px over CLIMB_PROBE; 0 means too steep. */
+export function climbPace(rise: number) {
+  const slope = rise / CLIMB_PROBE;
+  if (slope > MAX_SLOPE) return 0;
+  return 1 - (1 - STEEPEST_PACE) * clamp((slope - EASY_SLOPE) / (MAX_SLOPE - EASY_SLOPE), 0, 1);
+}
 
 /**
  * Background mountain layers, far to near. `p` is how much of the camera's sideways
@@ -963,11 +974,18 @@ export class World {
     return m < 0.5 ? fallback : [nx / m, ny / m];
   }
 
-  /** True when moving from x0 to x1 means climbing ground steeper than MAX_SLOPE at height y. */
+  /** True when moving from x0 to x1 means an animal climbing ground steeper than 45° at height y. */
   blocked(x0: number, x1: number, y: number, halfWidth: number, margin: number): boolean {
     const to = this.clearFloorAt(x1, halfWidth) - margin;
     if (y <= to) return false;
-    return this.clearFloorAt(x0, halfWidth) - margin - to > Math.abs(x1 - x0) * MAX_SLOPE + 1;
+    return this.clearFloorAt(x0, halfWidth) - margin - to > Math.abs(x1 - x0) + 1;
+  }
+
+  /** Speed factor for moving from x0 to x1 along the ground at height y; 0 means it is too steep. */
+  floorPace(x0: number, x1: number, y: number, halfWidth: number, margin: number): number {
+    if (y <= this.clearFloorAt(x1, halfWidth) - margin) return 1;
+    const ahead = x0 + Math.sign(x1 - x0) * CLIMB_PROBE;
+    return climbPace(this.clearFloorAt(x0, halfWidth) - this.clearFloorAt(ahead, halfWidth));
   }
 
   /** Ridge height of a background layer at layer coordinate c (not world x; see BACK_LAYERS). */

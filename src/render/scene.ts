@@ -587,7 +587,7 @@ export function renderScene(g: Game) {
       drawStars(stars, moon && { ...moon, r: MOON_RADIUS + 3 }, space);
       if (!space) {
         drawShootingStar(stars);
-        drawAirplane(stars);
+        if (!def.polar) drawAirplane(stars);
       }
     }
 

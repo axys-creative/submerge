@@ -87,6 +87,8 @@ const SOUNDER_KEY = "submerge.sounder.v1";
 const UI_SCALE_KEY = "submerge.ui-scale.v2";
 const TOUCH_HIDDEN_KEY = "submerge.touch-hidden.v1";
 const SKINS_SHORTCUT_KEY = "submerge.skins-shortcut.v1";
+const MUSIC_PLAYER_KEY = "submerge.music-player.v1";
+const defaultMusicPlayer = () => !matchMedia("(pointer: coarse) and (max-width: 520px), (pointer: coarse) and (max-height: 520px)").matches;
 const MAP_POS_KEY = "submerge.map-pos.v1";
 const defaultMapCenter = () => matchMedia("(pointer: coarse)").matches;
 const DEPTH_POS_KEY = "submerge.depth-pos.v1";
@@ -245,7 +247,7 @@ export class UI {
       <div class="map-hot"></div>
       <div class="minimap-tab"><span id="map-zone"></span><button class="dim-switch map-pin on" id="map-pin" type="button" role="switch" tabindex="-1" aria-label="Pin minimap" aria-checked="true" title="Unpin minimap"><span class="dim-icon">${pinIcon}</span><span class="dim-knob"></span></button></div>
       <button class="sounder" id="sounder" type="button" tabindex="-1" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="4" r="2"/><path d="M6 8.5a6 6 0 0 0 8 0M3.5 12a10 10 0 0 0 13 0M1.5 16a13 13 0 0 0 17 0"/></svg><span><b id="sounder-depth"></b><small id="sounder-note"></small></span></button>
-      <div class="debug-upgrades" id="debug-up"></div>
+      <div class="debug-upgrades" id="debug-up"><div class="dbg-scroll"></div></div>
       <div class="overlay" id="modal" hidden></div>`;
     this.modal = $(this.root, "#modal");
 
@@ -446,6 +448,12 @@ export class UI {
     try {
       this.setSkinsShortcut(localStorage.getItem(SKINS_SHORTCUT_KEY) === "1", false);
     } catch {}
+    let musicPlayer = defaultMusicPlayer();
+    try {
+      const saved = localStorage.getItem(MUSIC_PLAYER_KEY);
+      if (saved) musicPlayer = saved === "1";
+    } catch {}
+    this.setMusicPlayer(musicPlayer, false);
     this.setupTouch();
     const landing = takeLanding();
     if (!landing) this.showSplash();
@@ -468,6 +476,20 @@ export class UI {
     if (!save) return;
     try {
       localStorage.setItem(TOUCH_HIDDEN_KEY, hidden ? "1" : "0");
+    } catch {}
+  }
+
+  private musicPlayer = true;
+  private setMusicPlayer(on: boolean, save = true) {
+    this.musicPlayer = on;
+    this.root.classList.toggle("no-music-player", !on);
+    if (!on) this.game.audio.zenPause();
+    const sw = this.modal.querySelector<HTMLElement>("#music-player");
+    sw?.classList.toggle("on", on);
+    sw?.setAttribute("aria-checked", String(on));
+    if (!save) return;
+    try {
+      localStorage.setItem(MUSIC_PLAYER_KEY, on ? "1" : "0");
     } catch {}
   }
 
@@ -799,7 +821,7 @@ export class UI {
         const label = (z: number) => (z === zone || ZONES[z].catalog || g.save.visited.includes(z) ? ZONES[z].name : "???");
         const master = this.masterLevel();
         const off = (ok: boolean) => (ok && g.mode === "docked" ? "" : " disabled");
-        $(this.root, "#debug-up").innerHTML =
+        $(this.root, "#debug-up .dbg-scroll").innerHTML =
           "<h4>Zone (test)</h4>" +
           `<div class="dbg-row"><button tabindex="-1" data-zone="-1" title="${esc(prevZone === undefined ? "" : label(prevZone))}"${off(prevZone !== undefined)}>◀</button><span><b>Zone ${zoneNumber(zone)}/${ZONES.length - 1}</b><small>${label(zone)}</small></span><button tabindex="-1" data-zone="1" title="${esc(nextZone === undefined ? "" : label(nextZone))}"${off(nextZone !== undefined)}>▶</button></div>` +
           `<div class="dbg-row"><button tabindex="-1" data-fast="0"${g.debugFast ? "" : " disabled"}>−</button><span><b>Dev mode</b><small>${g.debugFast ? "On: fast, lit, wide, map revealed, no clipping, no damage" : "Off"}</small></span><button tabindex="-1" data-fast="1"${g.debugFast ? " disabled" : ""}>+</button></div>` +
@@ -2166,7 +2188,7 @@ export class UI {
         </div>
         <div class="menu-player">
           ${player ? `${avatarSvg(player.avatar)}<b>${esc(player.name)}</b>` : ""}
-          <button class="btn small ghost" data-act="players">${playerCount() > 1 ? "Switch player" : "Add player"}</button>
+          <button class="title-icon" data-act="players" aria-label="Manage profiles" title="Manage profiles">${peopleIcon}</button>
         </div>
         <details class="acc">
           <summary>How to play</summary>
@@ -2223,6 +2245,7 @@ export class UI {
               .map(([v, t]) => `<button class="btn small ${(v === "right") === this.depthRight ? "blue" : "ghost"}" type="button" data-depth-pos="${v}" aria-pressed="${(v === "right") === this.depthRight}">${t}</button>`)
               .join(" ")}</span></div>
             ${this.touchDetected ? `<div class="sound-row switch-row"><span>Touch controls</span><button class="dim-switch${this.touchHidden ? "" : " on"}" id="touch-controls" type="button" role="switch" aria-checked="${!this.touchHidden}" aria-label="Touch controls"><span class="dim-knob"></span></button></div>` : ""}
+            <div class="sound-row switch-row"><span>Show music player</span><button class="dim-switch${this.musicPlayer ? " on" : ""}" id="music-player" type="button" role="switch" aria-checked="${this.musicPlayer}" aria-label="Show music player"><span class="dim-knob"></span></button></div>
             <div class="sound-row switch-row"><span>Show skins shortcut</span><button class="dim-switch${this.skinsShortcut ? " on" : ""}" id="skins-shortcut" type="button" role="switch" aria-checked="${this.skinsShortcut}" aria-label="Show skins shortcut"><span class="dim-knob"></span></button></div>
             <p class="muted">The top slider resizes everything at once. The others resize one part each.</p>
             <button class="btn small ghost" id="ui-scale-reset" type="button">Reset to default</button>
@@ -2318,6 +2341,13 @@ export class UI {
         const preview = catalogAcc.open && (skinsAcc.open || upgradesAcc.open);
         this.modal.classList.toggle("skins-open", preview);
         this.game.skinPreview = preview;
+        if (
+          preview &&
+          this.game.mode === "docked" &&
+          document.body.classList.contains("is-touch") &&
+          matchMedia("(orientation: landscape) and (max-height: 520px)").matches
+        )
+          this.game.ship.facing = -1;
       }),
     );
     const describe = (pip: HTMLElement | null) => {
@@ -2377,6 +2407,7 @@ export class UI {
         ($(this.modal, "#sound-on") as HTMLInputElement).checked = true;
       }
       if (target.closest("#touch-controls")) this.setTouchHidden(!this.touchHidden);
+      if (target.closest("#music-player")) this.setMusicPlayer(!this.musicPlayer);
       if (target.closest("#skins-shortcut")) this.setSkinsShortcut(!this.skinsShortcut);
       const mode = target.closest<HTMLElement>("[data-difficulty]");
       if (mode) {
@@ -2400,6 +2431,10 @@ export class UI {
         } catch {}
         this.setTouchHidden(false);
         this.setSkinsShortcut(false);
+        this.setMusicPlayer(defaultMusicPlayer(), false);
+        try {
+          localStorage.removeItem(MUSIC_PLAYER_KEY);
+        } catch {}
         try {
           localStorage.removeItem(MAP_POS_KEY);
         } catch {}
@@ -2683,14 +2718,14 @@ export class UI {
           const action = soldOut
             ? `<button class="btn small" disabled>Buy ${money(next.cost)}</button> <span class="muted">Sold out here</span>`
             : next
-              ? `<button class="btn small" data-act="buy" data-id="${id}" ${g.save.money < next.cost ? "disabled" : ""}>Buy ${money(next.cost)}</button> <span class="muted">${stock.left} in stock here</span>`
+              ? `<button class="btn small" data-act="buy" data-id="${id}" ${g.save.money < next.cost ? "disabled" : ""}>Buy ${money(next.cost)}</button>`
               : `<span class="maxed-tag">${found ? "Sold out" : "Maxed out"}</span>`;
           return `<div class="upg ${next ? "" : "maxed"}${!next || soldOut ? " sold" : ""}" data-id="${id}" tabindex="-1">
         ${soldOut || !next ? `<span class="sold-banner">Sold out</span>` : ""}
         <div class="upg-head"><h3>${def.title}</h3><div class="pips">${pips}</div></div>
         ${next ? `<p class="upg-next"><b>${esc(next.name)}</b> · ${esc(next.gain ?? next.effect)}</p>` : `<p class="upg-next">${esc(def.blurb)}</p>`}
         <p class="upg-now">Current: ${esc(now.name)} · ${esc(now.effect)}</p>
-        ${next?.perk ? `<span class="perk-badge">ⓘ ${esc(next.perk.text)}${next.perk.key && !this.touch ? ` <kbd>${esc(next.perk.key)}</kbd>` : ""}</span>` : ""}
+        ${next?.perk ? `<span class="perk-badge">ⓘ ${esc(next.perk.text)}${next.perk.key && !this.touch ? `: <kbd>${esc(next.perk.key)}</kbd>` : ""}</span>` : ""}
         ${(next ?? now).drain ? `<span class="drain-badge">⚡ ${esc((next ?? now).drain!)}</span>` : ""}
         <div class="upg-buy">${action}</div>
       </div>`;

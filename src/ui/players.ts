@@ -57,7 +57,7 @@ export function pickerHtml(summaries: string[], canGoBack: boolean) {
   return `<div class="title-screen players-screen">
     <h2 class="players-title">Who's playing?</h2>
     <div class="player-cards">${cards.join("")}</div>
-    ${canGoBack ? '<button class="title-link" data-back>Back</button>' : ""}
+    ${canGoBack ? `<button class="title-icon" data-back aria-label="Back" title="Back">${backIcon}</button>` : ""}
   </div>`;
 }
 

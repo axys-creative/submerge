@@ -176,6 +176,10 @@ kbd.tap-b {
   transition: opacity 0.4s ease, transform 0.4s ease, visibility 0s;
 }
 
+#ui.no-music-player .zen-player {
+  display: none;
+}
+
 .zen-player.away {
   opacity: 0;
   transform: translateY(10px) scale(0.96);
@@ -1180,9 +1184,15 @@ textarea:focus {
   margin-top: 14px;
 }
 
-.menu-player .btn {
+.menu-player .title-icon {
   margin-left: auto;
-  white-space: nowrap;
+  background: rgba(10, 18, 50, 0.08);
+  color: var(--ink);
+}
+
+.menu-player .title-icon:hover,
+.menu-player .title-icon:focus-visible {
+  background: rgba(10, 18, 50, 0.16);
 }
 
 .players-screen {
@@ -1553,13 +1563,13 @@ textarea:focus {
 .stats {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
-  margin-top: 18px;
+  gap: 8px;
+  margin-top: 14px;
 }
 
 .stats div {
-  padding: 10px;
-  border-radius: 14px;
+  padding: 6px 8px;
+  border-radius: 12px;
   background: #f1f6fc;
   text-align: center;
 }
@@ -1567,13 +1577,13 @@ textarea:focus {
 .stats b {
   display: block;
   font-family: var(--display);
-  font-size: 22px;
+  font-size: 17px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
 .stats span {
-  font-size: 12px;
+  font-size: 10px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--ink-soft);
@@ -1611,6 +1621,7 @@ textarea:focus {
 
 .acc > summary::after {
   content: '';
+  margin-right: 4px;
   width: 8px;
   height: 8px;
   border-right: 2.5px solid currentColor;
@@ -1667,6 +1678,7 @@ textarea:focus {
 }
 
 .card.menu {
+  width: min(440px, 100%);
   max-height: min(100%, 80vh);
 }
 
@@ -2148,16 +2160,19 @@ textarea:focus {
 .debug-upgrades {
   pointer-events: auto;
   position: absolute;
-  right: 12px;
+  right: 0;
   bottom: 12px;
-  width: 244px;
-  padding: 8px 10px 8px 36px;
+  display: flex;
+  flex-direction: column;
+  width: 256px;
+  max-height: calc(100% - 80px);
+  padding: 8px 0 8px 36px;
   border-radius: 12px 0 0 12px;
   background: rgba(20, 36, 90, 0.85);
   color: #fff;
   font-size: 12px;
   /* Slides almost off the right edge, leaving the DEV PANEL tab showing. */
-  transform: translateX(calc(100% + 12px - 30px));
+  transform: translateX(calc(100% - 30px));
   transition: transform 0.25s ease 0.25s, opacity 0.4s;
 }
 
@@ -2199,6 +2214,15 @@ textarea:focus {
 
 .dbg-row button:disabled {
   opacity: 0.35;
+}
+
+.dbg-scroll {
+  min-height: 0;
+  padding-right: 22px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.35) transparent;
 }
 
 .debug-upgrades h4 {
@@ -2516,8 +2540,6 @@ textarea:focus {
 .is-touch .debug-upgrades {
   top: calc(env(safe-area-inset-top, 0px) + 64px);
   bottom: auto;
-  max-height: calc(100% - 80px);
-  overflow-y: auto;
   touch-action: pan-y;
 }
 
@@ -3799,6 +3821,7 @@ body:not(.is-touch) #ui.map-unpinned:has(.map-hot:hover, .minimap:hover, .minima
 .subacc > summary::after {
   content: '';
   margin-left: auto;
+  margin-right: 4px;
   width: 8px;
   height: 8px;
   border-right: 2.5px solid currentColor;
@@ -4841,4 +4864,71 @@ body:not(.is-touch) #ui.map-center .prompt {
 }
 #ui.ui-dark .sounder small {
   color: #f6c445;
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  body.is-touch .shop-body {
+    grid-template-columns: 170px 1fr;
+    gap: 12px;
+    margin-top: 12px;
+  }
+  body.is-touch .preview-wrap {
+    position: sticky;
+    gap: 5px;
+  }
+  body.is-touch #shop-preview {
+    max-width: none;
+    margin: 0;
+    border-radius: 12px;
+  }
+  body.is-touch .upgrades {
+    gap: 9px;
+  }
+  body.is-touch .upg {
+    padding: 10px;
+    border-radius: 13px;
+  }
+  body.is-touch .wallet {
+    font-size: 22px;
+  }
+  body.is-touch .chips li {
+    font-size: 12px;
+  }
+  body.is-touch .chips canvas {
+    width: 26px;
+    height: 26px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  body.is-touch .shop-overlay {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  body.is-touch .shop-overlay > .card.shop {
+    grid-area: 1 / 1;
+    justify-self: center;
+    width: min(960px, calc(100% - 120px));
+    max-height: calc(100dvh - 20px);
+  }
+  body.is-touch .shopkeeper {
+    display: flex;
+    grid-area: 1 / 1;
+    justify-self: start;
+    width: 120px;
+    margin-left: calc(50% - min(480px, 50% - 60px) - 72px);
+    z-index: 1;
+  }
+  body.is-touch .keeper-bubble {
+    margin-bottom: 8px;
+    padding: 6px 8px;
+    border-radius: 11px;
+    font-size: 11px;
+  }
+  body.is-touch .keeper-bubble::after {
+    border-width: 6px;
+    margin-left: -6px;
+  }
+  body.is-touch .upg {
+    zoom: 0.9;
+  }
 }
