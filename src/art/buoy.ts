@@ -88,7 +88,7 @@ export function drawBuoy(ctx: CanvasRenderingContext2D, t: number) {
   ctx.restore();
 }
 
-/** The lamp, drawn over the night shading; only a small blink by day. */
+/** Only a small blink by day. */
 export function drawBuoyLamp(ctx: CanvasRenderingContext2D, t: number, night: number) {
   const on = flash(t);
   const lit = Math.max(on * (0.55 + 0.45 * night), 0.3 * night);

@@ -373,18 +373,18 @@ export function drawShip(ctx: CanvasRenderingContext2D, t: number, facing: 1 | -
     ctx.restore();
   }
 
-  // Life preserver on the wheelhouse wall
+  // Life preserver on the wheelhouse wall, under the back window
   ctx.lineCap = 'butt';
   ctx.strokeStyle = c.dark;
-  ctx.lineWidth = 9;
+  ctx.lineWidth = 7.5;
   ctx.beginPath();
-  ctx.arc(74, -45, 6.5, 0, Math.PI * 2);
+  ctx.arc(-14, -45, 5.5, 0, Math.PI * 2);
   ctx.stroke();
-  ctx.lineWidth = 6;
+  ctx.lineWidth = 5;
   for (let i = 0; i < 4; i++) {
     ctx.strokeStyle = i % 2 ? '#E5484D' : '#F4FAFF';
     ctx.beginPath();
-    ctx.arc(74, -45, 6.5, (i * Math.PI) / 2 + 0.3, ((i + 1) * Math.PI) / 2 + 0.3);
+    ctx.arc(-14, -45, 5.5, (i * Math.PI) / 2 + 0.3, ((i + 1) * Math.PI) / 2 + 0.3);
     ctx.stroke();
   }
   ctx.lineCap = 'round';

@@ -308,7 +308,7 @@ export interface Creature {
   school?: { x: number; dx: number; range: number; rate: number; p: number; t: number };
   /** A squid's swim and hover cycle: seconds left in this part, and while swimming its course and how fast that course curves. */
   roam?: { t: number; swim: boolean; course: number; bend: number };
-  /** A crab's slope tilt, how far the ground under each of its 8 feet drops (image px), its leg cycle, how much it is walking and how alarmed it is. */
+  /** A crab's slope tilt or a viperfish's pitch, how far the ground under each of its 8 feet drops (image px), its leg cycle, how much it is walking and how alarmed it is. */
   tilt?: number;
   feet?: number[];
   stride?: number;
@@ -316,6 +316,8 @@ export interface Creature {
   alarm?: number;
   /** The game time before which a crab will not grab the sub again. */
   grabAfter?: number;
+  /** How far a viperfish's lure has swung back over its head, 0 (held forward) to 1 (trailing). */
+  lureBack?: number;
   /** Set on a crab holding on to cave rock: the way out from the surface it is on. */
   crawl?: { nx: number; ny: number };
   /** Seconds before the white whale can lunge again. */

@@ -1,6 +1,7 @@
 import type { Loadout } from '../data/upgrades';
 import type { SkinId } from '../data/skins';
 import { rrect, clamp } from '../util';
+import { LAMP_PITCH_FORWARD } from '../config';
 import { drawCameraShark, drawSharkTankBack, drawSharkTankFront, SHARK_EYE, SHARK_LAMP, SHARK_REST_Y, SHARK_SIZE, TANK_HOOK } from './hammerhead';
 import { drawLostSubSkin, LOST_PORTHOLE } from './lostSub';
 import { drawTritonBody, drawTritonDome, TRITON_DOME, TRITON_HOOK, TRITON_LAMP } from './triton';
@@ -67,6 +68,7 @@ export const sternStretch = (cargo: number) => STERN_STRETCH[cargo];
 /** Lamp position in the sub's local space, used to aim the spotlight. */
 export const LAMP = { x: 30, y: 31 };
 export const REAR_LAMP = { x: -50, y: 26 };
+export const REAR_BEAM_DOWN = (20 * Math.PI) / 180;
 /** Where the front spotlight sits: the fixed spot, or on the Challenger skin the tip of its upper boom. */
 export const lampFor = (skin: SkinId, pose = 1) => (skin === 'challenger' ? challengerLamp(pose) : skin === 'ulysses' ? ULYSSES_LAMP : skin === 'hammerhead' ? SHARK_LAMP : skin === 'triton' ? TRITON_LAMP : LAMP);
 export { challengerBoomTips, challengerViewport, challengerWeights };
@@ -1281,38 +1283,77 @@ function drawBumpers(ctx: CanvasRenderingContext2D, skin: SkinId, level: number,
 
 const LAMPS = [
   null,
-  { w: 8, h: 10, r: 4, housing: '#3A3F4B', lens: '#FFD166' },
-  { w: 10, h: 14, r: 6, housing: '#3A3F4B', lens: '#F4FAFF' },
-  { w: 12, h: 16, r: 7, housing: '#C9D1DC', lens: '#F4FAFF' },
+  { size: 0.75, housing: '#3A3F4B', lens: '#FFD166' },
+  { size: 0.9, housing: '#3A3F4B', lens: '#F4FAFF' },
+  { size: 1.05, housing: '#C9D1DC', lens: '#F4FAFF' },
 ];
+const REAR_LAMP_SIZE = 0.7;
+
+/** How far each spotlight head is tipped below level, in the sub's local space. */
+const LAMP_REST = { front: (LAMP_PITCH_FORWARD * Math.PI) / 180, rear: REAR_BEAM_DOWN };
+const lampAim = { ...LAMP_REST };
+export const setLampAim = (front = LAMP_REST.front, rear = LAMP_REST.rear) => Object.assign(lampAim, { front, rear });
+
+/** A spotlight on a stalk under the hull, swivelling on `at` and facing +x before the tilt. */
+function drawLampHead(ctx: CanvasRenderingContext2D, at: { x: number; y: number }, hullY: number, angle: number, size: number, housing: string, lens: string) {
+  ctx.save();
+  ctx.translate(at.x, at.y);
+  const stalk = hullY - at.y;
+  const backX = -6.5 * size * Math.cos(angle);
+  const backY = -6.5 * size * Math.sin(angle);
+  ctx.strokeStyle = '#2D2F36';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(backX, backY);
+  ctx.quadraticCurveTo(backX - 5, backY, -9, stalk + 2);
+  ctx.stroke();
+  ctx.strokeStyle = housing;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(0, stalk);
+  ctx.lineTo(0, 0);
+  ctx.stroke();
+
+  ctx.rotate(angle);
+  ctx.scale(size, size);
+  ctx.fillStyle = housing;
+  rrect(ctx, -7, -4, 7, 8, 2.5);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(-2, -4);
+  ctx.quadraticCurveTo(1, -6.5, 4, -6.5);
+  ctx.lineTo(4, 6.5);
+  ctx.quadraticCurveTo(1, 6.5, -2, 4);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = lens;
+  ctx.shadowColor = lens;
+  ctx.shadowBlur = 10;
+  ctx.beginPath();
+  ctx.moveTo(4, -6.5);
+  ctx.bezierCurveTo(9, -4, 9, 4, 4, 6.5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = '#8A93A3';
+  ctx.beginPath();
+  ctx.arc(0, 0, 1.6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
 
 function drawLamp(ctx: CanvasRenderingContext2D, level: number) {
   const l = LAMPS[level];
-  if (!l) return;
-  ctx.fillStyle = l.housing;
-  const pod = l.w * 0.5;
-  rrect(ctx, LAMP.x - pod / 2, 18, pod, LAMP.y - 18, 2);
-  ctx.fill();
-  ctx.fillStyle = l.lens;
-  ctx.shadowColor = l.lens;
-  ctx.shadowBlur = 10;
-  ctx.beginPath();
-  ctx.arc(LAMP.x, LAMP.y, l.r * 0.8, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.shadowBlur = 0;
+  if (l) drawLampHead(ctx, LAMP, 19, lampAim.front, l.size, l.housing, l.lens);
 }
 
 function drawRearLamp(ctx: CanvasRenderingContext2D) {
-  ctx.fillStyle = LAMPS[3]!.housing;
-  rrect(ctx, REAR_LAMP.x - 2, 13, 4, REAR_LAMP.y - 13, 2);
-  ctx.fill();
-  ctx.fillStyle = LAMPS[3]!.lens;
-  ctx.shadowColor = LAMPS[3]!.lens;
-  ctx.shadowBlur = 8;
-  ctx.beginPath();
-  ctx.arc(REAR_LAMP.x, REAR_LAMP.y, 3, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.shadowBlur = 0;
+  const l = LAMPS[3]!;
+  ctx.save();
+  ctx.translate(REAR_LAMP.x, 0);
+  ctx.scale(-1, 1);
+  drawLampHead(ctx, { x: 0, y: REAR_LAMP.y }, 14, lampAim.rear, REAR_LAMP_SIZE, l.housing, l.lens);
+  ctx.restore();
 }
 
 /** Height of the tower's top edge at x, which slopes down toward the nose. */

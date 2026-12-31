@@ -494,6 +494,7 @@ export class Game {
     vy: number;
     rot: number;
     vr: number;
+    age: number;
     rest: boolean;
   }[] = [];
   shipHint = false;
@@ -527,6 +528,9 @@ export class Game {
   private bubbleTime = 0;
   private bubbleDist = 0;
   private ventWait = 0;
+  private ventLeft = 0;
+  private ventGap = 0;
+  private ventSide = 1;
   /** How far the crane hook is reeled up, 0 (down at the sub's mount) to 1 (up under the crane tip). */
   reel = 0;
   /** How far the crane has lifted the docked sub out of the water, 0 (at the waterline) to 1. */
@@ -1062,11 +1066,15 @@ export class Game {
         bestD = d;
       }
     }
-    if (!best) return;
-    best.free = true;
-    best.speed = 45 + Math.random() * 30;
-    best.heading = best.facing;
-    best.nextDive = 15 + Math.random() * 55;
+    if (best) this.setFree(best);
+  }
+
+  private setFree(c: Creature) {
+    if (c.free) return;
+    c.free = true;
+    c.speed = 45 + Math.random() * 30;
+    c.heading = c.facing;
+    c.nextDive = 15 + Math.random() * 55;
   }
 
   // ---- Saves -------------------------------------------------------------
@@ -1418,6 +1426,7 @@ export class Game {
         vy: 30,
         rot: s.tilt,
         vr: (Math.random() - 0.5) * 5,
+        age: 0,
         rest: false,
       });
     }
@@ -2393,7 +2402,13 @@ export class Game {
       this.say("Electrolysis offline: out of battery", "#E5484D");
     this.electrolysisOn = electrolysis;
     if (electrolysis && !surfaced && !this.isShark && (this.ventWait -= dt) <= 0) {
-      this.ventWait = 2 + Math.random();
+      this.ventWait = 4 + Math.random();
+      this.ventLeft = 1 + Math.floor(Math.random() * 3);
+      this.ventGap = 0;
+    }
+    if (this.ventLeft > 0 && (this.ventGap -= dt) <= 0) {
+      this.ventLeft--;
+      this.ventGap = 0.14;
       this.emitVentBubble();
     }
     if (surfaced) s.oxygen = Math.min(this.maxOxygen, s.oxygen + 30 * dt);
@@ -2503,7 +2518,9 @@ export class Game {
     this.updateSquidGrip(dt);
     if (this.isShark && !this.world.def.catalog) this.eatFish();
     for (const c of this.world.creatures) {
-      if (this.debugFast || this.world.def.catalog || c.state === "dead") continue;
+      // the catalog zone does no damage, but squid still grab there for testing
+      const catalog = !!this.world.def.catalog;
+      if (c.state === "dead" || (catalog ? !canGrip(c) : this.debugFast)) continue;
       if (this.save.skin === "ulysses") continue;
       if (!CREATURES[c.kind].harmful || c.prey?.stage === "held") continue;
       if (c.kind === "leviathan") {
@@ -2528,11 +2545,11 @@ export class Game {
       if (s.invuln > 0) continue;
       const circles = this.creatureCircles(c);
       if (circles.some(([x, y, r]) => (x - s.x) ** 2 + (y - s.y) ** 2 < (r + SUB_RADIUS) ** 2)) {
-        if (canGrip(c) && s.hull > 0 && !this.squidGrip.held) {
+        if (canGrip(c) && (s.hull > 0 || catalog) && !this.squidGrip.held) {
           this.grabBySquid(c);
           break;
         }
-        if (this.damage(c)) return;
+        if (!catalog && this.damage(c)) return;
       }
     }
 
@@ -3107,6 +3124,7 @@ export class Game {
   private grabBySquid(c: Grip["c"]) {
     const list = this.world.creatures;
     list.splice(list.indexOf(c), 1);
+    if (this.world.def.catalog) this.setFree(c);
     this.squidGrip.grab(c, this.crabHost, this.gentleCrabs);
     this.noteSeen(c.kind);
     this.stopCruise("Cruise off: grabbed");
@@ -3129,10 +3147,10 @@ export class Game {
     const c = this.releaseSquid()!;
     const s = this.sub;
     this.world.surfFx.push({ kind: "ink", x: s.x, y: s.y, size: 2 });
+    s.invuln = 2;
     if (s.hull === 0) return;
     s.hull--;
     this.knockBumper(c.x);
-    s.invuln = 2;
     this.flicker = FLICKER_TIME;
     this.shake = 0.45;
     this.hitFlash = 0.35;
@@ -4236,7 +4254,8 @@ export class Game {
       w.x += w.vx * dt;
       w.y += w.vy * dt;
       w.rot += w.vr * dt;
-      if (Math.random() < dt * 12) this.emitBubbles(w.x, w.y - 8, 1, 6);
+      w.age += dt;
+      if (w.age < 1 && Math.random() < dt * 12) this.emitBubbles(w.x, w.y - 8, 1, 6);
       const landed = this.world.inCave(w.x)
         ? this.world.caveSolid(w.x, w.y + 8)
         : w.y > this.world.floorAt(w.x) - 8;
@@ -4452,25 +4471,37 @@ export class Game {
 
   /** Bubbles from the propeller: at the stern, or above the top thruster on the OceanGate skin. */
   private emitPropBubbles(n: number, spread: number) {
-    const s = this.sub;
-    if (this.save.skin === "oceangate") {
-      this.emitBubbles(s.x + s.facing * GATE_THRUSTER_BUBBLES.x, s.y + GATE_THRUSTER_BUBBLES.y, n, spread);
-    } else if (this.save.skin === "ulysses") {
-      this.emitBubbles(s.x + s.facing * ULYSSES_TAIL.x, s.y + ULYSSES_TAIL.y, n, spread);
-    } else if (this.save.skin === "challenger") {
-      const b = challengerBase(this.subPose);
-      this.emitBubbles(s.x + s.facing * b.x, s.y + b.y, n, spread);
-    } else this.emitBubbles(s.x - s.facing * 72, s.y, n, spread);
+    const { x, y } = this.propPoint();
+    this.emitBubbles(x, y, n, spread);
   }
 
-  /** Gas vented by the electrolysis unit: from its box, or with the prop bubbles on skins that don't show it. */
-  private emitVentBubble() {
+  private propPoint() {
     const s = this.sub;
-    if (!["standard", "blue", "capsule"].includes(this.save.skin)) return this.emitPropBubbles(1, 0);
+    const at =
+      this.save.skin === "oceangate"
+        ? GATE_THRUSTER_BUBBLES
+        : this.save.skin === "ulysses"
+          ? ULYSSES_TAIL
+          : this.save.skin === "challenger"
+            ? challengerBase(this.subPose)
+            : { x: -72, y: 0 };
+    return { x: s.x + s.facing * at.x, y: s.y + at.y };
+  }
+
+  private ventPoint() {
+    const s = this.sub;
+    if (!["standard", "blue", "capsule"].includes(this.save.skin)) return this.propPoint();
     const cos = Math.cos(s.tilt);
     const sin = Math.sin(s.tilt);
     const { x, y } = ELECTROLYSIS_VENT;
-    this.emitBubbles(s.x + s.facing * (x * cos - y * sin), s.y + x * sin + y * cos, 1, 0);
+    return { x: s.x + s.facing * (x * cos - y * sin), y: s.y + x * sin + y * cos };
+  }
+
+  /** One small bubble of the electrolysis unit's gas, alternating sides so a burst rises in a zigzag. */
+  private emitVentBubble() {
+    const { x, y } = this.ventPoint();
+    this.ventSide = -this.ventSide;
+    this.bubbles.push({ x: x + this.ventSide * 3.5, y, r: 1.2 + Math.random() * 0.8, vx: 0, vy: -45, life: 2 });
   }
 
   emitBubbles(x: number, y: number, n: number, spread: number) {

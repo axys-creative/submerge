@@ -143,7 +143,8 @@ const defaultMusicPlayer = () =>
   !matchMedia("(pointer: coarse) and (max-width: 520px), (pointer: coarse) and (max-height: 520px)")
     .matches;
 const MAP_POS_KEY = "submerge.map-pos.v1";
-const defaultMapCenter = () => matchMedia("(pointer: coarse)").matches;
+type MapPos = "left" | "center" | "right";
+const defaultMapPos = (): MapPos => (matchMedia("(pointer: coarse)").matches ? "center" : "left");
 const DEPTH_POS_KEY = "submerge.depth-pos.v1";
 const UI_SCALE_OLD_KEY = "submerge.ui-scale.v1";
 const UI_GROUPS = [
@@ -401,12 +402,11 @@ export class UI {
 
     $(this.root, "#btn-menu").addEventListener("click", () => this.openMenu());
     $(this.root, "#btn-skins").addEventListener("click", () => this.openSkins());
-    new ResizeObserver(([purse]) =>
-      $(this.root, "#btn-skins").style.setProperty(
-        "--purse-w",
-        `${purse.borderBoxSize[0].inlineSize}px`,
-      ),
-    ).observe($(this.root, "#purse"));
+    new ResizeObserver(([purse]) => {
+      const { inlineSize, blockSize } = purse.borderBoxSize[0];
+      $(this.root, "#btn-skins").style.setProperty("--purse-w", `${inlineSize}px`);
+      this.root.style.setProperty("--purse-h", `${blockSize}px`);
+    }).observe($(this.root, "#purse"));
     addEventListener(
       "keydown",
       (e) => {
@@ -523,12 +523,12 @@ export class UI {
     } catch {}
     this.applyUiScales();
     matchMedia(PHONE_LANDSCAPE).addEventListener("change", () => this.applyUiScales());
-    let mapCenter = defaultMapCenter();
+    let mapPos = defaultMapPos();
     try {
       const pos = localStorage.getItem(MAP_POS_KEY);
-      if (pos) mapCenter = pos === "center";
+      if (pos === "left" || pos === "center" || pos === "right") mapPos = pos;
     } catch {}
-    this.setMapCenter(mapCenter, false);
+    this.setMapPos(mapPos, false);
     try {
       this.setDepthRight(localStorage.getItem(DEPTH_POS_KEY) === "right", false);
     } catch {}
@@ -612,19 +612,20 @@ export class UI {
     } catch {}
   }
 
-  private mapCenter = false;
-  private setMapCenter(on: boolean, save = true) {
-    this.mapCenter = on;
-    this.root.classList.toggle("map-center", on);
+  private mapPos: MapPos = "left";
+  private setMapPos(pos: MapPos, save = true) {
+    this.mapPos = pos;
+    this.root.classList.toggle("map-center", pos === "center");
+    this.root.classList.toggle("map-right", pos === "right");
     this.modal.querySelectorAll<HTMLElement>("[data-map-pos]").forEach((b) => {
-      const active = (b.dataset.mapPos === "center") === on;
+      const active = b.dataset.mapPos === pos;
       b.classList.toggle("blue", active);
       b.classList.toggle("ghost", !active);
       b.setAttribute("aria-pressed", String(active));
     });
     if (!save) return;
     try {
-      localStorage.setItem(MAP_POS_KEY, on ? "center" : "left");
+      localStorage.setItem(MAP_POS_KEY, pos);
     } catch {}
   }
 
@@ -1957,9 +1958,9 @@ export class UI {
     this.game.skinPreview = false;
     clearTimeout(this.closeTimer);
     const menu =
-      (this.modalKind === "menu" || this.modalKind === "shop") &&
+      (this.modalKind === "menu" || this.modalKind === "shop" || this.modalKind === "map") &&
       !matchMedia("(prefers-reduced-motion: reduce)").matches
-        ? this.modal.querySelector(".card.menu, .card.shop")
+        ? this.modal.querySelector<HTMLElement>(".card.menu, .card.shop, .card.route-map")
         : null;
     this.modalKind = null;
     this.game.audio.setShopDuck(false);
@@ -1969,6 +1970,7 @@ export class UI {
     this.cache.clear();
     if (!menu) return this.hideModal();
     menu.classList.add("closing");
+    if (menu.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
     this.closeTimer = setTimeout(() => this.hideModal(), 200);
   }
 
@@ -2644,10 +2646,11 @@ export class UI {
             <div class="sound-row switch-row"><span>Minimap position</span><span>${[
               ["left", "Bottom left"],
               ["center", "Bottom center"],
+              ["right", "Top right"],
             ]
               .map(
                 ([v, t]) =>
-                  `<button class="btn small ${(v === "center") === this.mapCenter ? "blue" : "ghost"}" type="button" data-map-pos="${v}" aria-pressed="${(v === "center") === this.mapCenter}">${t}</button>`,
+                  `<button class="btn small ${v === this.mapPos ? "blue" : "ghost"}" type="button" data-map-pos="${v}" aria-pressed="${v === this.mapPos}">${t}</button>`,
               )
               .join(" ")}</span></div>
             <div class="sound-row switch-row"><span>Depth meter position</span><span>${[
@@ -2845,7 +2848,7 @@ export class UI {
         });
       }
       const mapPos = target.closest<HTMLElement>("[data-map-pos]");
-      if (mapPos) this.setMapCenter(mapPos.dataset.mapPos === "center");
+      if (mapPos) this.setMapPos(mapPos.dataset.mapPos as MapPos);
       const depthPos = target.closest<HTMLElement>("[data-depth-pos]");
       if (depthPos) this.setDepthRight(depthPos.dataset.depthPos === "right");
       if (target.closest("#ui-scale-reset")) {
@@ -2863,7 +2866,7 @@ export class UI {
         try {
           localStorage.removeItem(MAP_POS_KEY);
         } catch {}
-        this.setMapCenter(defaultMapCenter(), false);
+        this.setMapPos(defaultMapPos(), false);
       }
       const devBtn = target.closest<HTMLElement>("#dev-mode");
       if (devBtn) {

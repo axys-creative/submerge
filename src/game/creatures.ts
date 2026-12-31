@@ -76,6 +76,7 @@ const TURN_COOLDOWN = 2;
 const VIPER_NIGHT = [200, 600];
 const VIPER_DAY = [500, 2500];
 const VIPER_DRIFT = 25;
+const VIPER_TILT = 1.3;
 
 /** Depth bands in meters a sperm whale settles in, three times in four the midnight zone, and how fast its depth shifts (px/s). */
 const SPERM_MIDNIGHT = [1200, 3000];
@@ -399,6 +400,12 @@ function moveCreature(c: Creature, dt: number, world: World, target: Target | nu
           c.homeY += clamp(goal - c.homeY, -VIPER_DRIFT * dt, VIPER_DRIFT * dt);
           cruise(32, 500, 10, 20, 0.2, 14, 0.5, 0.8);
         }
+      }
+      {
+        const back = c.state === 'chase' ? 1 : 0;
+        c.lureBack = (c.lureBack ?? 0) + (back - (c.lureBack ?? 0)) * damp(back ? 2 : 0.8, dt);
+        const tilt = clamp(Math.atan2(c.vy, Math.max(Math.abs(c.vx), 20)), -VIPER_TILT, VIPER_TILT);
+        c.tilt = (c.tilt ?? 0) + (tilt - (c.tilt ?? 0)) * damp(5, dt);
       }
       break;
     case 'penguin':

@@ -24,7 +24,7 @@ Ten plants traced from a flat-art sheet (`src/art/palms.ts`, drawn by `drawPalm`
 
 ## Buoys
 
-The buoy at each end of a zone (`src/art/buoy.ts`, after a flat-art reference) is a red lattice tower on a grey float with a lamp on top. The lamp flashes every 2.4 s: a small blink by day, a glow lighting the air around it at night (`drawBuoyLamp`, drawn after the dusk shading with the label).
+The buoy at each end of a zone (`src/art/buoy.ts`, after a flat-art reference) is a red lattice tower on a grey float with a lamp on top. The lamp flashes every 2.4 s: a small blink by day, a glow lighting the air around it at night (`drawBuoyLamp`, drawn with the buoy so the ship passes in front of the light too).
 
 ## Arrival hint
 
@@ -76,7 +76,11 @@ Shop owners are five characters, each voiced and named, with the color swaps bei
 
 In any shop, music, ocean, gulls and other background sound drop to a quarter (`SHOP_DUCK` in `src/game/audio.ts`). Files named `sound-shop-*` stay at full level, as do the purchase chime and button sounds (`SHOP_KEPT`), so name new shop sounds that way.
 
-Air gear is set by `gear` on the island in `src/data/zones.ts`, and the dive weights by `weights`. While the electrolysis unit is running underwater, it vents one bubble every 2 to 3 s for as long as it runs (`emitVentBubble` in `src/game/game.ts`), apart from the propeller bubbles, which fade out.
+Air gear is set by `gear` on the island in `src/data/zones.ts`, and the dive weights by `weights`. While the electrolysis unit is running underwater, it vents 1 to 3 tiny bubbles in a rising zigzag every 4 to 5 s for as long as it runs (`emitVentBubble` in `src/game/game.ts`), apart from the propeller bubbles, which fade out.
+
+## Sub spotlights
+
+On the standard sub, its recolors and the Expedition Capsule (`drawLampHead` in `src/art/sub.ts`), each spotlight is a speaker-shaped head (rounded square back, flared front, curved lens) on a stalk under the hull with a slack wire. The head swivels to follow its beam (`lampTilt` in `src/render/scene.ts`, passed in by `setLampAim`, which is reset after drawing so other drawings of the sub sit at rest). Level 3 adds a smaller one facing back.
 
 ## Night sky
 
@@ -196,6 +200,10 @@ Sperm, white, blue and humpback whales, orcas and narwhals (calves follow their 
 
 `narwhal` is a harmless whale found only in Frozen Expanse: a single pair near the surface east of the ice shelf and the research vessel (`range` on the spawn keeps them there), so sighting them doesn't compete with the rescue calls. It is traced from a flat-art reference (`narwhal` in `src/art/creatures.ts`). As a mammal its flukes beat up and down.
 
+## Barrel jellyfish
+
+`moonjelly` is shown as Barrel Jellyfish (the id is the old name, kept so saves carry over). About a third wear a pale cream and peach look with a violet frilled rim, the rest are blue, picked from the tint apart from size (`barrelJelly` in `src/art/creatures.ts`).
+
 ## Deep giants
 
 Giant squid live in zones 4 to 6 (1000 to 1450 m in zones 5 and 6), and colossal squid and sperm whales in zones 5 and 6.
@@ -210,7 +218,7 @@ Giant and colossal squid don't just hit: one that touches the sub wraps its arms
 
 ## Viperfish
 
-`viperfish` is a dangerous deep fish in Midnight Trench and Abyssal Plains. It migrates with the time of day (`VIPER_NIGHT` 200 to 600 m after dark, `VIPER_DAY` 500 to 2500 m by day, each fish keeping its own depth in the band, drifting there at 25 px/s; `World.night`), so spawns cover 200 to 2600 m and the floor limits Midnight Trench. It is drawn after two flat-art references (`viperfish` in `src/art/creatures.ts`): a long wavy body, needle fangs, a lure ray swept back from the dorsal fin and glowing belly dots, in three sizes and two shades (slate teal and deep blue), both with solid white eyes. It cruises slowly and has a faint glow of its own. When the sub is within 420 px it drifts slowly toward it (72 px/s, following open routes in caves), for as long as the sub stays that near, and a hit kills it like an anglerfish: it flips belly-up, its glow dims and it fades. The sub warns "A viperfish! Those fangs are coming for us." on spotting one.
+`viperfish` is a dangerous deep fish in Midnight Trench and Abyssal Plains. It migrates with the time of day (`VIPER_NIGHT` 200 to 600 m after dark, `VIPER_DAY` 500 to 2500 m by day, each fish keeping its own depth in the band, drifting there at 25 px/s; `World.night`), so spawns cover 200 to 2600 m and the floor limits Midnight Trench. It is drawn after two flat-art references (`viperfish` in `src/art/creatures.ts`): a long wavy body, needle fangs, a lure ray from the dorsal fin and glowing belly dots, in three sizes and two shades (slate teal and deep blue), both with solid white eyes. It cruises slowly and has a faint glow of its own. The lure is held forward, ahead of the jaws, until it chases; then it swings back over the head and trails, and eases forward again once the sub gets away (`Creature.lureBack`, `viperRay` in `src/art/creatures.ts`). When the sub is within 420 px it drifts slowly toward it (72 px/s, following open routes in caves), for as long as the sub stays that near, and a hit kills it like an anglerfish: it flips belly-up, its glow dims and it fades. The sub warns "A viperfish! Those fangs are coming for us." on spotting one.
 
 ## Stingray
 
@@ -238,7 +246,7 @@ Midnight Trench (`fishFriends` in `src/data/zones.ts`) has one blue tang and one
 
 ## Catalog zone
 
-The last zone, Catalog, is a test zone reached with the zone stepper in the test panel (hidden from the route map). It is always daytime with no creature movement, the dive camera is zoomed out (`baseZoom` 0.7) and the docked one a little (`dockZoom` 0.75). The eight shop owners stand on a deck above the water where the ship arrives, each tagged with their shops and zone numbers (`src/art/keepers.ts`, which also gives the shop screen its SVG). The ten island palms stand in a row on their own deck after the stage (`palms` in `src/data/catalog.ts`), each with a name tag. Column headings sit just above the animals, a column with a tall one raising its own heading. Next to the ship it lays out every plant, rock, bone, item and wreck on a shallow floor, then every animal in open water, each with a name tag. The layout is in `src/data/catalog.ts`; new creatures, items and scenery kinds should be added there so they show up.
+The last zone, Catalog, is a test zone reached with the zone stepper in the test panel (hidden from the route map). It is always daytime with no creature movement, the dive camera is zoomed out (`baseZoom` 0.7) and the docked one a little (`dockZoom` 0.75). The eight shop owners stand on a deck above the water where the ship arrives, each tagged with their shops and zone numbers (`src/art/keepers.ts`, which also gives the shop screen its SVG). The ten island palms stand in a row on their own deck after the stage (`palms` in `src/data/catalog.ts`), each with a name tag. Column headings sit just above the animals, a column with a tall one raising its own heading. Next to the ship it lays out every plant, rock, bone, item and wreck on a shallow floor, then every animal in open water, each with a name tag. Nothing hurts the sub there, but swimming into a giant or colossal squid makes it grab (bumpers or not) for testing; it is set loose as if clicked, and docking restores the bumper it tears off. The layout is in `src/data/catalog.ts`; new creatures, items and scenery kinds should be added there so they show up.
 
 ## Creature catalog
 

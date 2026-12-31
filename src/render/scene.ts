@@ -11,7 +11,7 @@ import { drawKeeper } from '../art/keepers';
 import { buoyLabel, routesFrom, PORTALS } from '../data/routes';
 import { ULYSSES_DOME, ULYSSES_LIGHT_RGB, ULYSSES_GLOW_X, ULYSSES_GLOW_R, drawUlyssesLamps, drawUlyssesCage, clipOutUlyssesFront } from '../art/ulysses';
 import { drawDrops } from './wetSub';
-import { batteryLights, crumplePiece, drawSub, setSubShine, drawBumperPiece, pieceScale, drawWeight, glassGlow, drawGlassCracks, runningLights, sternStretch, anchorFor, lampFor, rearLampFor, challengerBoomTips, challengerViewport, CAPSULE_SIDE_VIEWPORT, COCKPIT, REAR_LAMP, isStockSub } from '../art/sub';
+import { batteryLights, crumplePiece, drawSub, setSubShine, setLampAim, REAR_BEAM_DOWN, drawBumperPiece, pieceScale, drawWeight, glassGlow, drawGlassCracks, runningLights, sternStretch, anchorFor, lampFor, rearLampFor, challengerBoomTips, challengerViewport, CAPSULE_SIDE_VIEWPORT, COCKPIT, REAR_LAMP, isStockSub } from '../art/sub';
 import { drawIslandGulls } from '../art/gulls';
 import { noseTip, propWake, SHIP_PROP_WAKE } from '../art/sub';
 import { drawSharkTankBack, drawSharkTankFront } from '../art/hammerhead';
@@ -25,7 +25,7 @@ import { drawShip, setShipLight, drawIsland, dockPoles, drawCloud, cloudShape, d
 import { drawRig, drawRigGlow, RIG_LAMPS, RIG_REACH, RIG_RISER } from '../art/rig';
 import { drawBuoy, drawBuoyLamp } from '../art/buoy';
 import { creatureRadius, BACKGROUND_KINDS, CREATURE_EXTENT, anglerRelSize } from '../data/creatures';
-import { drawCreature, drawSquidPiece, drawChew, drawLureBulb, anglerLure, lureGlow, leviathanGlows, drawLeviathanGlows } from '../art/creatures';
+import { drawCreature, drawSquidPiece, drawChew, drawLureBulb, anglerLure, viperfishLure, lureGlow, leviathanGlows, drawLeviathanGlows } from '../art/creatures';
 import { drawItem, drawSparkle, drawStink } from '../art/items';
 import { drawRainFall, drawRainRipples, drawSnowFall } from './weather';
 import { drawLandPenguins, drawPolarSky, drawPolarUnder, drawPolarFloes, drawPolarGiant, clipToGiant, drawShelf, drawShelfFar, clipOutsideShelf, drawShelfSplash, drawShelfPenguins, drawPenguinPerch } from '../art/polar';
@@ -118,7 +118,6 @@ const SPARKLE_SIZE = 6;
 const DEG = Math.PI / 180;
 /** Lowest-aimed beam angles at rest, below the sub's heading; each beam in turn sweeps down to straight below the sub. */
 const FRONT_BEAM_DOWN = 15 * DEG;
-const REAR_BEAM_DOWN = 20 * DEG;
 /** Seconds for the beam to sway once each way and back. */
 const SWAY_PERIOD = 8;
 
@@ -615,6 +614,16 @@ function drawDepthLines(g: Game, oy: number, k: number) {
     ctx.fillText(l.text, x, y - 4 * u);
   }
   ctx.restore();
+}
+
+/** How far each spotlight is tipped below the sub's heading. */
+function lampTilt(g: Game) {
+  const sway = Math.sin((g.lampClock / SWAY_PERIOD) * Math.PI * 2);
+  const aimed = (g.lampPitch + g.lampSway * sway) * DEG;
+  return {
+    frontDown: aimed + (Math.PI / 2 - g.sub.tilt - aimed) * g.lampDown,
+    rearDown: REAR_BEAM_DOWN + g.lampSway * DEG * sway,
+  };
 }
 
 export function renderScene(g: Game) {
@@ -1117,6 +1126,8 @@ export function renderScene(g: Game) {
     ctx.save();
     ctx.translate(x, waveY(x, t));
     drawBuoy(ctx, t);
+    drawBuoyLamp(ctx, t, lampNight);
+    drawBuoyLabel(ctx, hinted(side) ? '' : buoyText(g, side));
     ctx.restore();
   }
 
@@ -1280,6 +1291,8 @@ export function renderScene(g: Game) {
     const tl = g.mode === 'docked' ? 0 : s.tilt;
     setSubShine((g.mode === 'docked' ? 1 : clamp(1 - (s.y + 10) / 40, 0, 1)) * lightK, Math.atan2(lx * Math.sin(-tl) + ly * Math.cos(-tl), lx * Math.cos(-tl) - ly * Math.sin(-tl)));
     const paintSub = (c: CanvasRenderingContext2D) => drawSub(c, g.up, t, g.isShark ? g.sharkPhase : s.prop, g.warning, g.weightsOn, crush, { candles: g.candlesLeft, rack: g.gear.candles > 0, scrubbers: g.gear.scrubbers, electrolysis: g.gear.electrolysis, radio: g.gear.radio }, s.facing, g.save.skin, g.subPose, g.mode === 'docked', g.boomOut, g.hatch, g.sub.hull);
+    const tip = lampTilt(g);
+    setLampAim(tip.frontDown, tip.rearDown);
     if (g.wet.active && !im) {
       const c = Math.cos(s.tilt);
       const sn = Math.sin(s.tilt);
@@ -1287,6 +1300,7 @@ export function renderScene(g: Game) {
       g.wet.render(ctx, g.save.skin, `${g.up.plating}${g.up.cargo}`, water, paintSub);
     }
     else paintSub(ctx);
+    setLampAim();
     if (g.crack !== null) drawGlassCracks(ctx, Math.min(1, g.crack / CRACK_TIME), g.save.skin);
     ctx.restore();
   }
@@ -1423,15 +1437,6 @@ export function renderScene(g: Game) {
     ctx.restore();
   }
 
-  for (const side of buoys) {
-    const x = buoyX(g, side);
-    ctx.save();
-    ctx.translate(x, waveY(x, t));
-    drawBuoyLamp(ctx, t, lampNight);
-    drawBuoyLabel(ctx, hinted(side) ? '' : buoyText(g, side));
-    ctx.restore();
-  }
-
   if (def.polar && top < 900) drawPolarFloes(ctx, left, right, t, water1, night, def.polar.giant, def.polar.iceFrom, def.polar.shelf, def.polar.vessel && { x: def.polar.vessel.x, half: 1100, keep: def.polar.vessel.x + SUB_DOCK_OFFSET });
 
   // Front wave band: water washes over everything, strongest at the surface and thinning out all the way to the sea floor
@@ -1495,10 +1500,7 @@ export function renderScene(g: Game) {
   const lit = !!spot && power > 0.02 && g.lampLevel > 0.02;
   const reach = 0.35 + 0.65 * power;
   const fade = Math.min(1, power * 1.25) * g.lampLevel * alive;
-  const sway = Math.sin((g.lampClock / SWAY_PERIOD) * Math.PI * 2);
-  const aimed = (g.lampPitch + g.lampSway * sway) * DEG;
-  const frontDown = aimed + (Math.PI / 2 - s.tilt - aimed) * g.lampDown;
-  const rearDown = REAR_BEAM_DOWN + g.lampSway * DEG * sway;
+  const { frontDown, rearDown } = lampTilt(g);
   const cockpitPower = Math.max(
     COCKPIT_MIN,
     Math.min(1, (s.battery / g.maxBattery / 0.5) * 2.5),
@@ -1627,7 +1629,7 @@ export function renderScene(g: Game) {
       if (glow > 0) lights.push({ x: l.x, y: l.y, r: 22 * anglerRelSize(c.tint) * (0.4 + 0.6 * glow), a: glow });
     } else if (c.kind === 'viperfish') {
       const glow = lureGlow(c);
-      if (glow > 0) lights.push({ x: c.x, y: c.y, r: 40 * (0.4 + 0.6 * glow), a: 0.6 * glow });
+      if (glow > 0) lights.push({ x: c.x, y: c.y, r: 40 * (0.4 + 0.6 * glow), a: 0.6 * glow }, { ...viperfishLure(c), r: 18, a: 0.8 * glow });
     } else if (c.kind === 'jelly') {
       lights.push({ x: c.x, y: c.y, r: 50 });
     } else if (c.kind === 'moonjelly') {

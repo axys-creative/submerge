@@ -130,7 +130,7 @@ export const isReefFish = (k: CreatureKind) => k === "bluetang" || k === "clownf
 export const isSchoolFish = (k: CreatureKind) => k === "fish" || k === "silverfish" || isReefFish(k);
 /** How much bigger the whale shark is drawn than its 460 px design. */
 export const WHALE_SHARK_SCALE = 1.25;
-/** Moon jellies come in three sizes, the smallest one and a half times as big as the jellyfish, picked by the same third of the tint. */
+/** Barrel jellyfish (`moonjelly`, the old name, kept so saves carry over) come in three sizes, the smallest one and a half times as big as the jellyfish, picked by the same third of the tint. */
 export const MOON_JELLY_SIZES = [1.5, 1.8, 2.1];
 export const moonJellyScale = (tint: number) => JELLY_SCALE * MOON_JELLY_SIZES[Math.floor(tint * 3) % 3];
 const MOON_JELLY_MAX = JELLY_SCALE * MOON_JELLY_SIZES[MOON_JELLY_SIZES.length - 1];
@@ -192,7 +192,7 @@ export const CREATURES: Record<CreatureKind, CreatureDef> = {
   clownfish: { name: "Clownfish", radius: 7.2, harmful: false },
   viperfish: { name: "Viperfish", radius: 12, harmful: true },
   jelly: { name: "Jellyfish", radius: 16 * JELLY_SCALE, harmful: false },
-  moonjelly: { name: "Moon Jelly", radius: 18 * MOON_JELLY_MAX, harmful: false },
+  moonjelly: { name: "Barrel Jellyfish", radius: 18 * MOON_JELLY_MAX, harmful: false },
   shark: { name: "Great White Shark", radius: 30 * SHARK_SCALE * GREAT_WHITE_MAX, harmful: true },
   hammerhead: { name: "Hammerhead Shark", radius: 32 * SHARK_SCALE * HAMMERHEAD_SCALE * HAMMERHEAD_MAX, harmful: true },
   squid: { name: "Squid", radius: 32 * SQUID_SCALE, harmful: true },

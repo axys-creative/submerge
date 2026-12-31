@@ -5,7 +5,7 @@ import { drawLeopardSeal } from './leopardSeal';
 import { drawSpiderCrab } from './spiderCrab';
 import { MONSTER_SCALE as MS, MONSTER_TRAIL } from '../config';
 import { leviathanSpine } from '../data/leviathan';
-import { mulberry32 } from '../util';
+import { mulberry32, lerp } from '../util';
 import { BLUE_BODY, BLUE_FLIPPER, BLUE_BOTTOM, BLUE_THROAT_TOP, BLUE_MOTTLE, BLUE_FLIPPER_MOTTLE } from './blueWhaleShapes';
 import { HUMPBACK_BODY, HUMPBACK_NEAR_FLIPPER, HUMPBACK_NEAR_RIM, HUMPBACK_FAR_FLIPPER, HUMPBACK_WHITE_TOP, HUMPBACK_TAIL } from './humpbackShapes';
 import { FISH_FULL_SPEED, BIGFIN_SCALE, SQUID_SCALE, BLUE_WHALE_SCALE, BLUE_CALF_SCALE, HUMPBACK_SCALE, HUMPBACK_CALF_SCALE, WHITE_WHALE_SCALE, COLOSSAL_SCALE, GIANT_SCALE, GIANT_TENTACLE, SHARK_LENGTH, SHARK_SCALE, SKIN_SHARK_SCALE, sharkPace, greatWhiteScale, anglerScale, mantaScale, ORCA_SCALE, ORCA_CALF_SCALE, ORCA_TILT, STINGRAY_SCALE, HAMMERHEAD_SCALE, hammerheadSize, turtleScale, reefFishScale, viperfishScale, shadeOf, SHADE_COUNT, NARWHAL_SCALE, PENGUIN_SCALE, LEOPARD_SEAL_SCALE, SILVERFISH_SCALE, JELLY_SCALE, moonJellyScale, WHALE_SHARK_SCALE, WHALE_SCALE, whalePitch, pitchOf } from '../data/creatures';
@@ -99,6 +99,29 @@ export function anglerLure(c: Creature) {
   };
 }
 
+/** The way the body points; a dead one levels out as it flips belly-up. */
+const viperAngle = (c: Creature) => (c.tilt ?? 0) * (1 - deadFlip(c)) + Math.PI * deadFlip(c);
+
+/** The lure's two bends and tip in drawing units, swung from ahead of the jaws (`lureBack` 0) over the head to trailing (1). */
+function viperRay(c: Creature): [number, number][] {
+  const t = c.lureBack ?? 0;
+  const sway = REDUCED_MOTION || c.state === 'dead' ? 0 : Math.sin(c.phase * 5 - 3.6) * 3.6;
+  const ahead = [[50, -60], [112, -72], [136, -34]];
+  const behind = [[36, -52], [-12, -62], [-62, -50]];
+  const over = Math.sin(Math.PI * t) * 26;
+  return ahead.map(([x, y], i) => [lerp(x, behind[i][0], t), lerp(y, behind[i][1], t) - (over * i) / 2 + (sway * i) / 2]);
+}
+
+export function viperfishLure(c: Creature) {
+  const k = viperfishScale(c.tint);
+  const [x, y] = viperRay(c)[2];
+  const a = viperAngle(c);
+  return {
+    x: c.x + c.facing * k * (x * Math.cos(a) - y * Math.sin(a)),
+    y: c.y + k * (x * Math.sin(a) + y * Math.cos(a)),
+  };
+}
+
 export type LeviathanPart = 'all' | 'back' | 'front';
 /** A squid held in a whale's jaws is drawn in two parts, the body behind the whale and the arms over it. */
 export type DrawPart = LeviathanPart | 'arms' | 'body';
@@ -123,10 +146,8 @@ export function drawCreature(ctx: CanvasRenderingContext2D, c: Creature, part: D
       break;
     case 'viperfish':
       ctx.scale(c.facing, 1);
-      if (c.state === 'dead') {
-        ctx.rotate(Math.PI * deadFlip(c));
-        ctx.globalAlpha = deadFade(c);
-      } else ctx.rotate(Math.max(-0.3, Math.min(0.3, Math.atan2(c.vy, Math.max(Math.abs(c.vx), 25)))));
+      if (c.state === 'dead') ctx.globalAlpha = deadFade(c);
+      ctx.rotate(viperAngle(c));
       viperfish(ctx, c);
       break;
     case 'jelly':
@@ -135,7 +156,7 @@ export function drawCreature(ctx: CanvasRenderingContext2D, c: Creature, part: D
       break;
     case 'moonjelly':
       ctx.scale(moonJellyScale(c.tint), moonJellyScale(c.tint));
-      moonJelly(ctx, c);
+      barrelJelly(ctx, c);
       break;
     case 'shark':
     case 'hammerhead':
@@ -1534,13 +1555,12 @@ function viperfish(ctx: CanvasRenderingContext2D, c: Creature) {
   // dorsal fin, with its first ray drawn out into a long lure
   const top = (i: number) => spine[i].y - spine[i].h;
   fin([[44, top(1) + 3], [38, -38], [22, -30], [14, top(2) + 2]], [[40, top(1) + 2, 38, -36], [32, top(1) + 3, 30, -33], [24, top(2), 22, -29]]);
-  const sway = wave(1) * 0.6;
-  const tip = { x: -62, y: -50 + sway };
+  const [bend1, bend2, tip] = viperRay(c);
   ctx.strokeStyle = VIPER_FIN;
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.moveTo(42, top(1) + 2);
-  ctx.bezierCurveTo(36, -52, -12, -62 + sway, tip.x, tip.y);
+  ctx.bezierCurveTo(...bend1, ...bend2, ...tip);
   ctx.stroke();
 
   // belly and rear fins
@@ -1603,13 +1623,14 @@ function viperfish(ctx: CanvasRenderingContext2D, c: Creature) {
     ctx.fill();
   }
   ctx.beginPath();
-  ctx.arc(tip.x, tip.y, 3, 0, Math.PI * 2);
+  ctx.arc(...tip, 3, 0, Math.PI * 2);
   ctx.fill();
-  ctx.globalAlpha = 0.25;
+  const alpha = ctx.globalAlpha;
+  ctx.globalAlpha = alpha * 0.25;
   ctx.beginPath();
-  ctx.arc(tip.x, tip.y, 7, 0, Math.PI * 2);
+  ctx.arc(...tip, 7, 0, Math.PI * 2);
   ctx.fill();
-  ctx.globalAlpha = 1;
+  ctx.globalAlpha = alpha;
 
   // skull and upper jaw
   ctx.fillStyle = body;
@@ -2490,11 +2511,21 @@ function glassJelly(ctx: CanvasRenderingContext2D, c: Creature, look: (typeof GL
   ctx.restore();
 }
 
-/** A moon jelly in the same design units as the jellyfish: a glossy blue bell with a darker scalloped rim, ruffled pale oral arms and long fine filaments. */
-function moonJelly(ctx: CanvasRenderingContext2D, c: Creature) {
+const BARREL_BLUE = {
+  filament: 'rgba(196,220,250,0.7)', arm: 'rgba(160,196,240,0.5)', armEdge: 'rgba(210,230,255,0.55)',
+  bell: ['#5AA4F0', '#2E78DA', '#2458B8'], band: 'rgba(20,50,150,0.45)', lip: 'rgba(190,225,255,0.35)', rim: '',
+};
+const BARREL_PALE: typeof BARREL_BLUE = {
+  filament: 'rgba(214,236,244,0.7)', arm: 'rgba(236,180,122,0.8)', armEdge: 'rgba(255,224,182,0.75)',
+  bell: ['#EDE9D0', '#D6A862', '#EFD9A0'], band: 'rgba(160,92,40,0.35)', lip: 'rgba(255,240,200,0.55)', rim: '#4E2F63',
+};
+
+/** A barrel jellyfish in the same design units as the jellyfish: a glossy bell with a scalloped rim, ruffled oral arms and long fine filaments. */
+function barrelJelly(ctx: CanvasRenderingContext2D, c: Creature) {
+  const look = shadeOf(c.tint, 3) === 1 ? BARREL_PALE : BARREL_BLUE;
   const t = c.phase;
   const pulse = 1 + Math.sin(t * 2.2) * 0.07;
-  ctx.strokeStyle = 'rgba(196,220,250,0.7)';
+  ctx.strokeStyle = look.filament;
   ctx.lineWidth = 0.9;
   for (let i = -3; i <= 3; i++) {
     ctx.beginPath();
@@ -2516,9 +2547,9 @@ function moonJelly(ctx: CanvasRenderingContext2D, c: Creature) {
     left.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
     right.reverse().forEach(([x, y]) => ctx.lineTo(x, y));
     ctx.closePath();
-    ctx.fillStyle = 'rgba(160,196,240,0.5)';
+    ctx.fillStyle = look.arm;
     ctx.fill();
-    ctx.strokeStyle = 'rgba(210,230,255,0.55)';
+    ctx.strokeStyle = look.armEdge;
     ctx.lineWidth = 0.8;
     ctx.stroke();
   }
@@ -2533,18 +2564,16 @@ function moonJelly(ctx: CanvasRenderingContext2D, c: Creature) {
     ctx.closePath();
   };
   const g = ctx.createLinearGradient(-14, -18, 12, 8);
-  g.addColorStop(0, '#5AA4F0');
-  g.addColorStop(0.6, '#2E78DA');
-  g.addColorStop(1, '#2458B8');
+  look.bell.forEach((color, i) => g.addColorStop([0, 0.6, 1][i], color));
   bell();
   ctx.fillStyle = g;
   ctx.fill();
   ctx.save();
   bell();
   ctx.clip();
-  ctx.fillStyle = 'rgba(20,50,150,0.45)';
+  ctx.fillStyle = look.band;
   ctx.fillRect(-24, 1, 48, 10);
-  ctx.fillStyle = 'rgba(190,225,255,0.35)';
+  ctx.fillStyle = look.lip;
   ctx.beginPath();
   ctx.ellipse(0, 6, 17, 3, 0, 0, Math.PI);
   ctx.fill();
@@ -2553,6 +2582,14 @@ function moonJelly(ctx: CanvasRenderingContext2D, c: Creature) {
   ctx.beginPath();
   ctx.ellipse(-8, -11, 7, 3.2, -0.6, 0, Math.PI * 2);
   ctx.fill();
+  if (look.rim) {
+    ctx.strokeStyle = look.rim;
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(21, 5);
+    for (let i = 0; i < 24; i++) ctx.quadraticCurveTo(21 - i * 1.75 - 0.9, i % 2 ? 3 : 6.5, 21 - (i + 1) * 1.75, 4.8);
+    ctx.stroke();
+  }
   ctx.restore();
 }
 

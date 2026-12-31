@@ -2531,6 +2531,45 @@ textarea:focus {
 
 .route-map {
   width: min(640px, 100%);
+  animation: map-pop-in 0.3s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+}
+
+.overlay:has(> .card.route-map) {
+  animation: backdrop-in 0.2s ease-out backwards;
+}
+
+.route-map.closing {
+  animation: map-pop-out 0.2s ease-in both;
+}
+
+.overlay:has(> .card.route-map.closing) {
+  animation: backdrop-out 0.2s ease-in both;
+  pointer-events: none;
+}
+
+.route-map.closing * {
+  pointer-events: none;
+}
+
+@keyframes map-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.85);
+  }
+}
+
+@keyframes map-pop-out {
+  to {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .route-map,
+  .overlay:has(> .card.route-map) {
+    animation: none;
+  }
 }
 
 .route-svg {
@@ -5340,4 +5379,72 @@ body:not(.is-touch) #ui.map-center .prompt {
   body.is-touch .card.menu {
     width: min(440px, 100%);
   }
+}
+
+/* ---- Minimap position (settings): top right, under the money panel and menu buttons ---- */
+
+#ui.map-right {
+  --map-top: calc((env(safe-area-inset-top, 0px) + 12px + var(--purse-h, 56px)) * var(--ui-hud, 1) + 10px);
+  --map-tab: 30px;
+}
+
+.is-touch #ui.map-right {
+  --map-tab: 17px;
+}
+
+#ui.map-right :is(.minimap, .minimap-tab) {
+  left: auto;
+  right: calc(max(16px, env(safe-area-inset-right, 0px)) * var(--ui-hud, 1) / var(--ui-map, 1));
+  bottom: auto;
+}
+
+#ui.map-right .minimap-tab {
+  top: calc(var(--map-top) / var(--ui-map, 1));
+  height: var(--map-tab);
+  transform-origin: right top;
+}
+
+#ui.map-right .minimap {
+  top: calc(var(--map-top) / var(--ui-map, 1) + var(--map-tab));
+  transform-origin: right calc(-1 * var(--map-tab));
+}
+
+/* Unpinned: the tab stays put and the map unrolls below it. */
+body #ui.map-right.map-unpinned :is(.minimap, .minimap-tab) {
+  translate: none;
+}
+
+body #ui.map-right.map-unpinned .map-hot {
+  display: none;
+}
+
+body #ui.map-right.map-unpinned .minimap {
+  clip-path: inset(0 -6px 100% -6px);
+  transition: opacity 0.4s, transform 0.5s ease, clip-path 0.35s ease;
+}
+
+body:not(.is-touch) #ui.map-right.map-unpinned:has(.minimap:hover, .minimap-tab:hover) .minimap {
+  clip-path: inset(0 -6px -6px -6px);
+}
+
+body #ui.map-right.map-unpinned .minimap-tab {
+  border-radius: 8px;
+}
+
+body:not(.is-touch) #ui.map-right.map-unpinned:has(.minimap:hover, .minimap-tab:hover) .minimap-tab {
+  border-radius: 8px 8px 0 0;
+}
+
+/* A depth meter on the same side moves down to stay clear of the map. */
+#ui.map-right.depth-right:not(.map-unpinned) .depth-meter {
+  top: max(50%, calc((var(--map-top) + (var(--map-tab) + 142px) * var(--ui-map, 1)) / var(--ui-depth, 1) + clamp(210px, 36vh, 290px) / 2));
+}
+
+.is-touch #ui.map-right.depth-right:not(.map-unpinned) .depth-meter {
+  top: max(50%, calc((var(--map-top) + (var(--map-tab) + 87px) * var(--ui-map, 1)) / var(--ui-depth, 1) + clamp(210px, 36vh, 290px) / 2));
+}
+
+/* The dev panel stops short of the map. */
+body:not(.is-touch) #ui.map-right > .debug-upgrades {
+  max-height: calc(100% - var(--map-top) - (var(--map-tab) + 130px) * var(--ui-map, 1) - 24px);
 }
