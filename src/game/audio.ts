@@ -5,6 +5,7 @@ const BASE = `${import.meta.env.BASE_URL}audio/sfx/`;
 const FILES = {
   splash: ["sound-splash.m4a"],
   sonar: ["sound-sonar.m4a"],
+  sonarBeep: ["sound-sonar-beep.m4a"],
   surface: ["sound-ocean-surface-background.m4a"],
   depths: ["sound-ocean-depths-background.mp3"],
   propeller: ["sound-propeller.m4a"],
@@ -123,6 +124,7 @@ const DEFAULT_MUSIC_VOLUME = 0.15;
 const VOLUME: Record<Sound, number> = {
   splash: 0.5,
   sonar: 0.35,
+  sonarBeep: 0.15,
   surface: 0.7,
   depths: 0.7,
   propeller: 1.2,

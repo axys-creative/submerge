@@ -23,7 +23,7 @@ import { drawClawArm, drawClawHead, drawHook } from '../art/claw';
 import { drawPalm } from '../art/palms';
 import { drawShip, setShipLight, drawIsland, dockPoles, drawCloud, cloudShape, drawBuoy, drawPortal, drawPortalStone, drawWreck, drawDeco, drawFormation, CRANE_TIP, SHIP_LAMPS } from '../art/scenery';
 import { drawRig, drawRigGlow, RIG_LAMPS, RIG_REACH, RIG_RISER } from '../art/rig';
-import { BACKGROUND_KINDS, CREATURE_EXTENT, anglerRelSize } from '../data/creatures';
+import { creatureRadius, BACKGROUND_KINDS, CREATURE_EXTENT, anglerRelSize } from '../data/creatures';
 import { drawCreature, drawSquidPiece, drawChew, drawLureBulb, anglerLure, lureGlow, leviathanGlows, drawLeviathanGlows } from '../art/creatures';
 import { drawItem, drawSparkle, drawStink } from '../art/items';
 import { drawRainFall, drawRainRipples, drawSnowFall } from './weather';
@@ -34,6 +34,8 @@ import { daylight, moonPhase } from './daylight';
 import { drawStars, drawShootingStar, drawAirplane, drawMoon, MOON_RADIUS } from './nightSky';
 import { lightCover, type Light } from './lighting';
 import { FrontLayer } from './frontLayer';
+
+const HARMLESS_OUTLINE_ALPHA = 0.75;
 
 const WRECK_EXTENT: Record<WreckKind, number> = { sloop: 220, galleon: 440, containers: 340, freighter: 1700, titanic: 1000 };
 const DIM_W = 640;
@@ -1791,6 +1793,11 @@ export function renderScene(g: Game) {
   for (const b of g.blips) {
     const a = Math.min(1, b.life / 0.6);
     const color = b.danger ? '255,90,95' : b.shape || b.animal ? '150,245,170' : b.trash ? '150,190,215' : '255,211,77';
+    if (b.echo) {
+      const c = b.echo;
+      if (c.state !== 'dead' && !g.onScreen(c.x, c.y, creatureRadius(c))) drawEcho(ctx, g, c, b.max - b.life, a);
+      continue;
+    }
     if (b.weight !== undefined) {
       const open = 1 - lightCover(lights, b.x, b.y);
       if (open <= 0.02) continue;
@@ -1834,7 +1841,7 @@ export function renderScene(g: Game) {
       const open = 1 - lightCover(lights, b.x, b.y);
       if (open <= 0.02) continue;
       b.sprite ??= g.sonarShape.sprite(k, b.shape, color);
-      g.sonarShape.draw(ctx, k, b.x * k + ox, b.y * k + oy, b.sprite, a * open);
+      g.sonarShape.draw(ctx, k, b.x * k + ox, b.y * k + oy, b.sprite, a * open * (b.faint ? HARMLESS_OUTLINE_ALPHA : 1));
       continue;
     }
     const pulse = (b.max - b.life) * 14;
@@ -2331,5 +2338,26 @@ function drawRich(ctx: CanvasRenderingContext2D, text: string, cx: number, cy: n
   }
   ctx.textAlign = 'center';
   ctx.textBaseline = baseline;
+}
+
+/** Small red rings arriving from just past the screen edge, on the side the danger is. */
+function drawEcho(ctx: CanvasRenderingContext2D, g: Game, c: { x: number; y: number }, age: number, alpha: number) {
+  const { cam, view } = g;
+  const dx = c.x - cam.x;
+  const dy = c.y - cam.y;
+  const inset = 40 / view.zoom;
+  const edge = Math.min(1, (view.w / 2 - inset) / Math.abs(dx), (view.h / 2 - inset) / Math.abs(dy));
+  const facing = Math.atan2(dy, dx);
+  const x = cam.x + dx * edge + Math.cos(facing) * inset * 0.5;
+  const y = cam.y + dy * edge + Math.sin(facing) * inset * 0.5;
+  ctx.lineWidth = 2.5 / view.zoom;
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 3; i++) {
+    const p = (age * 0.9 + i / 3) % 1;
+    ctx.strokeStyle = `rgba(255,90,95,${alpha * Math.sin(p * Math.PI) * 0.85})`;
+    ctx.beginPath();
+    ctx.arc(x, y, (8 + p * 32) / view.zoom, facing + Math.PI - 0.7, facing + Math.PI + 0.7);
+    ctx.stroke();
+  }
 }
 

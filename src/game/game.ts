@@ -174,6 +174,9 @@ export interface Popup {
 const WRECK_SONAR_RADIUS: Record<WreckKind, number> = { sloop: 250, galleon: 450, containers: 400, freighter: 1400, titanic: 1000 };
 
 export interface Blip {
+  /** Set on a red echo pointing toward a dangerous animal that is off screen. */
+  echo?: Creature;
+  faint?: boolean;
   x: number;
   y: number;
   danger: boolean;
@@ -389,6 +392,15 @@ const WELCOMES = [
   "Back safe and sound!",
 ];
 
+/** Seconds between the two danger beeps. */
+const BEEP_GAP = 0.1;
+/** How far past the screen edge the sonar warns of a dangerous animal. */
+const DANGER_WARN = 25 * PX_PER_M;
+/** Seconds a warning echo outlasts an ordinary sonar reading. */
+const ECHO_LINGER = 1.5;
+/** Share of the usual time a harmless animal's sonar outline stays up. */
+const HARMLESS_OUTLINE_TIME = 0.5;
+
 export class Game {
   readonly canvas: HTMLCanvasElement;
   readonly ctx: CanvasRenderingContext2D;
@@ -544,6 +556,7 @@ export class Game {
     linger: number;
     hits: number[];
     scanned: number;
+    beeped?: boolean;
   }[] = [];
   sonar = { timer: 1, ring: -1 };
   private sharkScan = 0;
@@ -3812,6 +3825,30 @@ export class Game {
     ping.scanned = ring;
   }
 
+  onScreen(x: number, y: number, margin = 0) {
+    return Math.abs(x - this.cam.x) < this.view.w / 2 + margin && Math.abs(y - this.cam.y) < this.view.h / 2 + margin;
+  }
+
+  /** One beep per ping, or two if a dangerous animal is in its range and on or near the screen. */
+  private sonarBeep() {
+    const ping = this.sonarPings[this.sonarPings.length - 1];
+    if (this.isShark || !ping || ping.beeped) return;
+    ping.beeped = true;
+    const danger =
+      this.save.skin !== "ulysses" &&
+      this.world.creatures.some((c) => {
+        const r = creatureRadius(c);
+        return (
+          CREATURES[c.kind].harmful &&
+          c.state !== "dead" &&
+          this.onScreen(c.x, c.y, r + DANGER_WARN) &&
+          Math.hypot(c.x - ping.x, c.y - ping.y) - r <= ping.range
+        );
+      });
+    this.audio.play("sonarBeep");
+    if (danger) this.audio.play("sonarBeep", 1, 0, 1, BEEP_GAP);
+  }
+
   /** Adds a blip for any danger or treasure (and, from level 2, every animal) the expanding ping ring has just reached, where it was at that moment. */
   private markSonarContacts() {
     const ping = this.sonarPings[this.sonarPings.length - 1];
@@ -3825,17 +3862,28 @@ export class Game {
       if (c.crawl && !this.world.caveShown(c.x, c.y)) continue;
       if (hit(c.x, c.y, creatureRadius(c))) {
         this.pinged.add(c);
+        const r = creatureRadius(c);
+        if (harmful && this.save.skin !== "ulysses" && this.onScreen(c.x, c.y, r + DANGER_WARN)) {
+          this.sonarBeep();
+          if (!this.onScreen(c.x, c.y, r)) {
+            const life = ping.linger + ECHO_LINGER;
+            this.blips.push({ x: c.x, y: c.y, danger: true, echo: c, life, max: life });
+          }
+        }
+        const outlined = this.up.sonar >= 3 || c.kind === "leviathan";
+        const faint = outlined && !harmful;
+        const life = ping.linger * (faint ? HARMLESS_OUTLINE_TIME : 1);
         this.blips.push({
           x: c.x,
           y: c.y,
           danger: harmful && this.save.skin !== "ulysses",
           animal: true,
           dot: sonarDot(c.kind),
-          life: ping.linger,
-          max: ping.linger,
-          shape:
-            this.up.sonar >= 3 || c.kind === "leviathan"
-              ? { ...c, trail: c.trail?.map((p) => ({ ...p })) }
+          life,
+          max: life,
+          faint,
+          shape: outlined
+            ? { ...c, trail: c.trail?.map((p) => ({ ...p })) }
               : undefined,
         });
       }
@@ -3893,6 +3941,7 @@ export class Game {
         continue;
       if (hit(it.x, it.y, ITEMS[it.kind].size * 0.45)) {
         this.pinged.add(it);
+        if (this.onScreen(it.x, it.y)) this.sonarBeep();
         this.blips.push({
           x: it.x,
           y: it.y,

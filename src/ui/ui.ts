@@ -3113,7 +3113,7 @@ export class UI {
           fill: "backwards",
         },
       );
-    }, 1000);
+    }, 250);
   }
 
   private renderShop() {
