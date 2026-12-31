@@ -1,11 +1,12 @@
 import { RIG_RISER } from '../art/rig';
-import { ZONES, type ZoneDef, type CreatureSpawn, type CavePassage } from '../data/zones';
+import { ZONES, type ZoneDef, type CreatureSpawn, type CavePassage, type CaveDef } from '../data/zones';
 import { ITEMS, ITEM_KINDS, type ItemKind } from '../data/items';
 import { CREATURES, type CreatureKind, isSchoolFish, isReefFish, WALKERS, type Walker, SHADE_COUNT, tintFor } from '../data/creatures';
 import { MONSTER_TRAIL, PX_PER_M, SCENERY_DENSITY, SHIP_MARGIN } from '../config';
 import { BONE_KINDS, BONE_WEIGHTS, type BoneKind } from '../art/bones';
 import { clamp, money, mulberry32, rand, type Rng } from '../util';
 import { cling } from './crawl';
+import { CaveShape } from './caveShape';
 import { CATALOG, GIANT_KELP_SIZES } from '../data/catalog';
 import { createWreckFx } from './wreckfx';
 import { shelfContains } from '../art/polar';
@@ -230,6 +231,8 @@ const CAVE_SHIFT_M = 7;
 const CAVE_MOUTH_REACH = 300;
 const CAVE_REVEAL = 1100;
 const CAVE_REVEAL_SPEED = 1400;
+/** Tunnel walls sit about this far out from the points a hidden cave is revealed by. */
+const CAVE_SHOW_EDGE = 160;
 
 /**
  * Replaces each bend with either a diagonal cut or a curve, keeping the ends fixed.
@@ -303,6 +306,8 @@ export interface Creature {
   tint: number;
   /** A reef fish's place in its school, which patrols `range` px either side of `x`; `dx` is this fish's offset in it. */
   school?: { x: number; dx: number; range: number; rate: number; p: number; t: number };
+  /** A squid's swim and hover cycle: seconds left in this part, and while swimming its course and how fast that course curves. */
+  roam?: { t: number; swim: boolean; course: number; bend: number };
   /** A crab's slope tilt, how far the ground under each of its 8 feet drops (image px), its leg cycle, how much it is walking and how alarmed it is. */
   tilt?: number;
   feet?: number[];
@@ -428,6 +433,13 @@ export class World {
   private passages: CavePassage[] = [];
   private pockets: AirPocket[] = [];
   private pocketBlobs: CaveBlob[] = [];
+  private sealedShapes: CaveShape[] = [];
+  private pocketShapes?: CaveShape[];
+
+  /** The smoothed cave outlines as they are now, air pockets included when open. */
+  get caveShapes(): readonly CaveShape[] {
+    return this.pocketsOpen && this.pockets.length ? (this.pocketShapes ?? this.sealedShapes) : this.sealedShapes;
+  }
   private pocketsOpen = false;
 
   get airPockets(): readonly AirPocket[] {
@@ -440,6 +452,7 @@ export class World {
     this.pocketsOpen = open;
     if (open) this.caveBlobs.push(...this.pocketBlobs);
     else this.caveBlobs.length -= this.pocketBlobs.length;
+    if (open && this.pockets.length) this.pocketShapes ??= this.shapeCaves();
     this.nav = null;
   }
 
@@ -488,12 +501,13 @@ export class World {
     this.lootRng = mulberry32(this.lootSeed);
     this.coinRng = mulberry32((lootSeed ^ (index * 104729)) >>> 0);
 
-    this.buildCave();
-    this.buildFormations();
     const cave = this.def.caves?.find((c) => c.abyss);
     this.abyss = cave?.abyss
       ? { from: cave.abyss.from * PX_PER_M, to: cave.abyss.to * PX_PER_M, zoom: cave.abyss.zoom, lair: { x: cave.abyss.lair[0], y: cave.abyss.lair[1] * PX_PER_M }, bones: cave.abyss.bones, relic: { x: cave.abyss.relic[0], y: cave.abyss.relic[1] * PX_PER_M } }
       : null;
+
+    this.buildCave();
+    this.buildFormations();
 
     let max = 0;
     let shade = 0;
@@ -570,6 +584,7 @@ export class World {
     if (this.def.caveCrabs) this.spawnCaveCrabs(this.def.caveCrabs);
     if (salvage?.zone === index) this.placeSalvage(salvage);
     if (this.def.catalog) this.buildCatalog();
+    this.clearWidenedMouths();
   }
 
   /** Lays a wreck's lost cargo out on the floor, replacing any earlier pile. */
@@ -785,18 +800,6 @@ export class World {
   private mouthMemo = new Map<number, boolean>();
 
   /** True when something resting at (x, y) sits on the sea floor line right where a tunnel breaks through it, over the hole instead of on rock. */
-  /** `caveSolid` for points within `reach` px of (x, y), checking only the rock cut nearby. */
-  solidNear(x: number, y: number, reach: number) {
-    const near = this.caveBlobs.filter((b) => Math.abs(b.x - x) < b.r + reach && Math.abs(b.y - y) < b.r + reach);
-    return (px: number, py: number) => {
-      if (this.iceSolid(px, py)) return true;
-      if (py <= this.floorAt(px)) return false;
-      if (!this.inCave(px)) return true;
-      if (this.abyss && py > this.abyssTop(px) && py <= this.abyssBottom(px)) return false;
-      return !near.some((b) => (px - b.x) ** 2 + (py - b.y) ** 2 < b.r * b.r);
-    };
-  }
-
   atMouth(x: number, y: number): boolean {
     const key = Math.round(x) * 100003 + Math.round(y);
     let hit = this.mouthMemo.get(key);
@@ -819,6 +822,13 @@ export class World {
     if (this.reveal > 0) this.revealAt = { x: subX, y: subY };
   }
 
+  /** The parts of a hidden cave that show: round its mouth, and round the sub once inside. */
+  shownCircles(cave: CaveDef): { x: number; y: number; r: number }[] {
+    const [mx, mm] = cave.passages[0].pts[0];
+    const mouth = { x: mx, y: mm * PX_PER_M, r: CAVE_MOUTH_REACH + CAVE_SHOW_EDGE };
+    return this.reveal > 0 ? [mouth, { ...this.revealAt, r: this.reveal + CAVE_SHOW_EDGE }] : [mouth];
+  }
+
   /** False for rock cut by a hidden cave that the sub is not in, except right at the mouth. */
   caveShown(x: number, y: number): boolean {
     const cave = this.def.caves?.find((c) => c.hidden && x >= c.x0 && x <= c.x1);
@@ -838,13 +848,7 @@ export class World {
     if (this.iceSolid(x, y)) return true;
     if (y <= this.floorAt(x)) return false;
     if (!this.inCave(x)) return true;
-    if (this.abyss && y > this.abyssTop(x) && y <= this.abyssBottom(x)) return false;
-    for (const b of this.caveBlobs) {
-      const dx = x - b.x;
-      const dy = y - b.y;
-      if (dx * dx + dy * dy < b.r * b.r) return false;
-    }
-    return true;
+    return !this.caveShapes.some((s) => s.opens(x, y));
   }
 
   /** Ice shelf: solid inside its rounded outline below the waterline, except in its tunnels. */
@@ -961,6 +965,42 @@ export class World {
       carve({ pts: [[p.x, p.at]], r: p.r }, n + 1);
     });
     this.pocketBlobs = this.caveBlobs.splice(start);
+    this.sealedShapes = this.shapeCaves();
+  }
+
+  /** Cave stretches whose x ranges overlap are smoothed as one, so their junctions come out clean. */
+  private caveSpans(): { x0: number; x1: number; abyss: boolean }[] {
+    const spans: { x0: number; x1: number; abyss: boolean }[] = [];
+    for (const c of [...(this.def.caves ?? [])].sort((a, b) => a.x0 - b.x0)) {
+      const last = spans[spans.length - 1];
+      if (last && c.x0 <= last.x1) {
+        last.x1 = Math.max(last.x1, c.x1);
+        last.abyss ||= !!c.abyss;
+      } else spans.push({ x0: c.x0, x1: c.x1, abyss: !!c.abyss });
+    }
+    return spans;
+  }
+
+  private shapeCaves(): CaveShape[] {
+    const cavern = { top: (x: number) => this.abyssTop(x), bottom: (x: number) => this.abyssBottom(x) };
+    return this.caveSpans().map(({ x0, x1, abyss }) => new CaveShape({
+      x0,
+      x1,
+      discs: this.caveBlobs.filter((b) => b.x >= x0 - b.r && b.x <= x1 + b.r),
+      floorAt: (x) => this.floorAt(x),
+      cavern: abyss && this.abyss ? cavern : undefined,
+    }));
+  }
+
+  /** Scenery on the sea floor where smoothing widened a mouth is removed after everything is laid, so the seeded layout elsewhere stays put. */
+  private clearWidenedMouths() {
+    for (let i = this.deco.length - 1; i >= 0; i--) {
+      const d = this.deco[i];
+      const floor = this.floorAt(d.x);
+      const y = floor + 10;
+      if (Math.abs(d.y - floor) >= 45 || !this.inCave(d.x) || !this.caveShapes.some((s) => s.opens(d.x, y))) continue;
+      if (!this.caveBlobs.some((b) => (d.x - b.x) ** 2 + (y - b.y) ** 2 < b.r * b.r)) this.deco.splice(i, 1);
+    }
   }
 
   private buildFormations() {
@@ -1633,9 +1673,8 @@ export class World {
     for (let tries = 0; placed.length < count && tries < count * 40 && this.caveBlobs.length; tries++) {
       const b = this.caveBlobs[Math.floor(r() * this.caveBlobs.length)];
       const a = r() * Math.PI * 2;
-      const solid = this.solidNear(b.x, b.y, b.r * 2);
       let d = 0;
-      while (d < b.r * 2 && !solid(b.x + Math.cos(a) * d, b.y + Math.sin(a) * d)) d += 4;
+      while (d < b.r * 2 && !this.caveSolid(b.x + Math.cos(a) * d, b.y + Math.sin(a) * d)) d += 4;
       const x = b.x + Math.cos(a) * d;
       const y = b.y + Math.sin(a) * d;
       // only rock well below the sea floor is cave wall

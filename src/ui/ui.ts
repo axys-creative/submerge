@@ -70,7 +70,7 @@ import {
   type UpgradeId,
 } from "../data/upgrades";
 import { ZONES, ZONE_ORDER, zoneNumber } from "../data/zones";
-import { SKINS, SKIN_ORDER, type SkinId } from "../data/skins";
+import { SKINS, SKIN_ORDER, RED_CRABS, type SkinId } from "../data/skins";
 import { DEPTH_ZONES, METER_WINDOW, zoneIndexAt } from "../data/depthZones";
 import {
   ROUTES,
@@ -90,6 +90,7 @@ import { BEHAVIOR, BESTIARY, BESTIARY_ZONES } from "../data/bestiary";
 import { CREATURES, CREATURE_EXTENT, type CreatureKind } from "../data/creatures";
 import { esc, money, mixColor } from "../util";
 import { shelfPolygon } from "../art/polar";
+import { caveOutline } from "../game/caveShape";
 
 const ICON = {
   fullscreen:
@@ -1308,26 +1309,9 @@ export class UI {
       b.closePath();
       b.clip();
       b.fillStyle = mixColor(w.def.ground[1], "#050A1E", 0.7);
-      b.beginPath();
-      for (const c of w.caveBlobs) {
-        b.moveTo(mx(c.x + c.r), my(c.y));
-        b.ellipse(
-          mx(c.x),
-          my(c.y),
-          Math.max(1, c.r * sx),
-          Math.max(1, c.r * sy),
-          0,
-          0,
-          Math.PI * 2,
-        );
-      }
-      if (w.abyss) {
-        const pts = w.abyssOutline(0, fullW / sx, 2 / sx);
-        b.moveTo(mx(pts[0][0]), my(pts[0][1]));
-        for (const [x, y] of pts) b.lineTo(mx(x), my(y));
-        b.closePath();
-      }
-      b.fill();
+      b.translate(0, 24);
+      b.scale(sx, sy);
+      b.fill(caveOutline(w.caveShapes));
       b.restore();
       for (const isl of w.def.islands) {
         const ix = mx(isl.x);
@@ -2451,6 +2435,7 @@ export class UI {
       "upgraded",
       "bestiary",
       "friends",
+      "crabs",
     ];
     return [ids.filter((id) => this.game.save.achievements.includes(id)).length, ids.length];
   }
@@ -2704,6 +2689,9 @@ export class UI {
             })()}${(() => {
               const done = g.save.achievements.includes("friends");
               return `<li class="${done ? "done" : ""}"><b>${done ? "✓" : "○"} Just Keep Swimming</b><span>${done ? "Find Dory and Marlin" : "Find two friends in the Midnight Trench"}</span></li>`;
+            })()}${(() => {
+              const done = g.save.achievements.includes("crabs");
+              return `<li class="${done ? "done" : ""}"><b>${done ? "✓" : "○"} Crab Taxi</b><span>Carry ${RED_CRABS} crabs on your sub at once</span></li>`;
             })()}</ul>
           </details>
           <details class="subacc" id="creatures-acc">

@@ -78,17 +78,66 @@ const VIPER_DAY = [500, 2500];
 const VIPER_DRIFT = 25;
 
 /** Depth bands in meters a sperm whale settles in, three times in four the midnight zone, and how fast its depth shifts (px/s). */
-const SPERM_MIDNIGHT = [1000, 1600];
+const SPERM_MIDNIGHT = [1200, 3000];
 const SPERM_TWILIGHT = [500, 950];
 const SPERM_DRIFT = 25;
 const SPERM_SPEED = 1.45;
+
+/** Seconds a squid hovers upright, then swims; the bigfin squid only hovers. */
+const HOVER_TIME = [5, 10];
+const SWIM_TIME = [10, 15];
+const SWIM_SPEED = { squid: 85, giant: 95, colossal: 90 };
+/** How fast a swimming squid's course curves (radians/s) and how far ahead it looks for something to turn from. */
+const SWIM_BEND = [0.08, 0.25];
+const SWIM_LOOK = 160;
+
+const between = ([lo, hi]: number[]) => lo + Math.random() * (hi - lo);
+
+const roams = (kind: Creature['kind']): kind is keyof typeof SWIM_SPEED => kind in SWIM_SPEED;
+
+/** Swims a squid along an arc for its swimming spell, returning false while it should hover instead. */
+function roam(c: Creature, dt: number, world: World) {
+  if (!roams(c.kind)) return false;
+  const r = (c.roam ??= { t: Math.random() * HOVER_TIME[1], swim: false, course: 0, bend: 0 });
+  r.t -= dt;
+  if (r.t <= 0) {
+    r.swim = !r.swim;
+    r.t = between(r.swim ? SWIM_TIME : HOVER_TIME);
+    r.course = Math.random() * Math.PI * 2;
+    r.bend = between(SWIM_BEND) * (Math.random() < 0.5 ? -1 : 1);
+  }
+  if (!r.swim) return false;
+  r.course += r.bend * dt;
+  const shy = world.def.shy?.kinds.includes(c.kind) ? world.def.shy : undefined;
+  const west = shy?.from ?? 60;
+  const east = shy?.to ?? world.width - 60;
+  const radius = creatureRadius(c);
+  const x = c.x + Math.cos(r.course) * SWIM_LOOK;
+  const y = c.y + Math.sin(r.course) * SWIM_LOOK;
+  if (x < west || x > east || world.blocked(c.x, x, c.y, radius * 2, radius + 12)) {
+    if ((x - c.x) * Math.cos(r.course) > 0) {
+      r.course = Math.PI - r.course;
+      r.bend = -r.bend;
+    }
+  }
+  const rising = Math.sin(r.course) < 0;
+  if (rising ? y < c.minY : y > Math.min(c.maxY, world.clearFloorAt(x, radius * 2) - radius - 12)) {
+    r.course = -r.course;
+    r.bend = -r.bend;
+  }
+  // the depth it swims to becomes the depth it hovers at
+  c.homeY = clamp(c.y, c.minY, c.maxY);
+  const speed = SWIM_SPEED[c.kind] * (1 + Math.sin(c.phase * 2.5) * 0.15);
+  steer(c, Math.cos(r.course) * speed, Math.sin(r.course) * speed, 1.2, dt);
+  return true;
+}
 
 export function updateCreature(c: Creature, dt: number, world: World, target: Target | null) {
   const facing = c.facing;
   moveCreature(c, dt, world, target);
   c.turnWait = Math.max(0, (c.turnWait ?? 0) - dt);
   // attacks and the dead are free to turn at once
-  if (c.state === 'lunge' || c.state === 'dead') return;
+  if (c.state === 'lunge' || c.state === 'dead' || roams(c.kind)) return;
   if (c.turnWait > 0) {
     c.facing = facing;
     if (c.vx * facing < 0) c.vx = 0;
@@ -240,7 +289,7 @@ function moveCreature(c: Creature, dt: number, world: World, target: Target | nu
           c.timer = 1.3;
           c.vx = (dx / d) * 340;
           c.vy = (dy / d) * 340;
-        } else {
+        } else if (c.state !== 'idle' || !roam(c, dt, world)) {
           steer(c, Math.sin(c.phase * 0.4 + c.tint * 7) * 25, Math.sin(c.phase * 0.9) * 28 + (c.homeY - c.y) * 0.4, 1, dt);
         }
       }
@@ -438,7 +487,7 @@ function moveCreature(c: Creature, dt: number, world: World, target: Target | nu
           c.timer = 1.8;
           c.vx = (dx / d) * 360;
           c.vy = (dy / d) * 360;
-        } else {
+        } else if (c.state !== 'idle' || !roam(c, dt, world)) {
           steer(c, Math.sin(c.phase * 0.25 + c.tint * 7) * 18, Math.sin(c.phase * 0.6) * 18 + (c.homeY - c.y) * 0.3, 0.8, dt);
         }
       }

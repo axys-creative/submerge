@@ -64,6 +64,7 @@ function branch(ctx: CanvasRenderingContext2D, p: Palette, x: number, y: number,
 }
 
 function rocks(ctx: CanvasRenderingContext2D, x: number, w: number, h: number) {
+  ctx.save();
   ctx.fillStyle = ROCK[0];
   ctx.beginPath();
   ctx.moveTo(x - w / 2, 6);
@@ -71,8 +72,9 @@ function rocks(ctx: CanvasRenderingContext2D, x: number, w: number, h: number) {
   ctx.lineTo(x - w * 0.05, -h);
   ctx.lineTo(x + w * 0.38, -h * 0.7);
   ctx.lineTo(x + w / 2, 6);
-  ctx.closePath();
+  ctx.bezierCurveTo(x + w * 0.4, 6 + h * 0.8, x - w * 0.4, 6 + h * 0.8, x - w / 2, 6);
   ctx.fill();
+  ctx.clip();
   ctx.fillStyle = ROCK[1];
   ctx.beginPath();
   ctx.moveTo(x - w * 0.42, -h * 0.55);
@@ -86,14 +88,17 @@ function rocks(ctx: CanvasRenderingContext2D, x: number, w: number, h: number) {
   ctx.moveTo(x - w * 0.02, -h * 0.45);
   ctx.lineTo(x + w * 0.38, -h * 0.7);
   ctx.lineTo(x + w / 2, 6);
+  ctx.lineTo(x + w / 2, 6 + h);
+  ctx.lineTo(x + w * 0.1, 6 + h);
   ctx.lineTo(x + w * 0.1, 6);
   ctx.closePath();
   ctx.fill();
+  ctx.restore();
 }
 
 function barrel(ctx: CanvasRenderingContext2D, x: number, w: number, h: number) {
   ctx.fillStyle = PURPLE.fill;
-  rrect(ctx, x - w / 2, -h, w, h + 4, [w / 2, w / 2, 3, 3]);
+  rrect(ctx, x - w / 2, -h, w, h + 9, w / 2);
   ctx.fill();
   ctx.strokeStyle = PURPLE.dark;
   ctx.lineWidth = 1.8;

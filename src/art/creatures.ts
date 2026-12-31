@@ -3352,6 +3352,11 @@ const COLOSSAL_SPOTTED: SquidPalette = { arm: '#8A3A44', body: '#A74C4C', spot: 
 const SHORT_ARM_LEN = [6, 4, 7, 0, 5, 4, 0, 6, 5, 7];
 /** Squid with a tint above this are the spotted kind. */
 const SPOTTED_TINT = 0.7;
+export function squidPalette(c: Creature) {
+  const spotted = c.tint > SPOTTED_TINT;
+  if (c.kind === 'colossal') return spotted ? COLOSSAL_SPOTTED : COLOSSAL_PALETTE;
+  return spotted ? GIANT_SPOTTED : GIANT_PALETTE;
+}
 /** Seconds a torn-off tentacle takes to fade as it sinks. */
 export const SQUID_PIECE_LIFE = 45;
 /** Seconds a sperm whale chews after eating a squid. */
@@ -3435,7 +3440,8 @@ const SQUID_SPECKLES = (() => {
 })();
 
 function squid(ctx: CanvasRenderingContext2D, c: Creature, pal: SquidPalette = SQUID_PALETTE, tentacleLen = 11, finExtra = 0, finWidth = 1, part: DrawPart = 'all') {
-  const lunging = c.state === 'lunge';
+  // arms draw together the faster it swims
+  const spread = 1 - 0.7 * Math.max(0, Math.min(1, (Math.hypot(c.vx, c.vy) - 25) / 60));
   ctx.strokeStyle = pal.arm;
   for (let i = 0; i < (part === 'body' ? 0 : 10); i++) {
     const x0 = -16 + i * (32 / 9);
@@ -3447,7 +3453,6 @@ function squid(ctx: CanvasRenderingContext2D, c: Creature, pal: SquidPalette = S
     ctx.moveTo(x0, 14);
     const pts: [number, number][] = [];
     for (let s = 1; s <= len; s++) {
-      const spread = lunging ? 0.3 : 1;
       const x = whip
         ? x0 * (1 + Math.min(s, 9) * 0.12 * spread) + Math.sign(x0) * s * 0.5 + Math.sin(c.phase * 3 + s * 0.35) * Math.min(s, 16) * 0.7
         : x0 * (1 + s * 0.12 * spread) + Math.sin(c.phase * 4 + s * 0.8 + i) * s * 0.9;

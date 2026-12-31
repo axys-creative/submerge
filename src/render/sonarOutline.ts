@@ -4,6 +4,7 @@ import { CREATURE_EXTENT } from '../data/creatures';
 import type { Light, WorldTransform } from './lighting';
 import { shelfPolygon } from '../art/polar';
 import { RIG_REACH, strokeRigOutline } from '../art/rig';
+import { caveOutline } from '../game/caveShape';
 
 /** Width in px of the glowing edge along rock. */
 const EDGE = 7;
@@ -81,15 +82,7 @@ export class SonarOutline {
     const floor = () => {
       for (let x = Math.floor(left / 12) * 12; x <= right; x += 12) c.lineTo(x, world.floorAt(x));
     };
-    const blobs = world.caveBlobs.filter((b) => b.x + b.r + EDGE > left && b.x - b.r - EDGE < right);
-
-    const ab = world.abyss;
-    const cavern = (extra: number) => {
-      const pts = world.abyssOutline(Math.floor(left / 12) * 12, right, 12, extra);
-      c.moveTo(pts[0][0], pts[0][1]);
-      for (const [x, y] of pts) c.lineTo(x, y);
-      c.closePath();
-    };
+    const caves = caveOutline(world.caveShapes.filter((k) => k.right > left && k.left < right));
     c.fillStyle = '#78FFD2';
     c.strokeStyle = '#78FFD2';
     c.save();
@@ -99,13 +92,10 @@ export class SonarOutline {
     c.lineTo(right, bottom);
     c.closePath();
     c.clip();
-    c.beginPath();
-    for (const b of blobs) {
-      c.moveTo(b.x + b.r + EDGE, b.y);
-      c.arc(b.x, b.y, b.r + EDGE, 0, Math.PI * 2);
-    }
-    if (ab) cavern(EDGE);
-    c.fill();
+    c.lineWidth = EDGE * 2;
+    c.lineJoin = 'round';
+    c.stroke(caves);
+    c.fill(caves);
     c.restore();
     c.lineWidth = EDGE;
     c.lineJoin = 'round';
@@ -136,25 +126,11 @@ export class SonarOutline {
       c.clip();
       outline();
       c.stroke();
-      outline();
-      c.clip();
-      c.beginPath();
-      for (const b of blobs) {
-        c.moveTo(b.x + b.r + EDGE, b.y);
-        c.arc(b.x, b.y, b.r + EDGE, 0, Math.PI * 2);
-      }
-      c.fill();
       c.restore();
     }
 
     c.globalCompositeOperation = 'destination-out';
-    c.beginPath();
-    for (const b of blobs) {
-      c.moveTo(b.x + b.r, b.y);
-      c.arc(b.x, b.y, b.r, 0, Math.PI * 2);
-    }
-    if (ab) cavern(0);
-    c.fill();
+    c.fill(caves);
 
     c.globalCompositeOperation = 'destination-in';
     c.beginPath();

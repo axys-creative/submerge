@@ -31,6 +31,7 @@ const STOCK_HULL = (e: number): Pt[] => [[-34 - e, -22], [34, -22], ...arc(34, 0
 const HULLS: Partial<Record<SkinId, (e: number) => Pt[]>> = {
   standard: STOCK_HULL,
   blue: STOCK_HULL,
+  red: STOCK_HULL,
   capsule: STOCK_HULL,
   oceangate: (e) => {
     const tail = -66 - e;

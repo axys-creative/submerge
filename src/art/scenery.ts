@@ -27,6 +27,8 @@ function glow(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, a:
 
 export { CRANE_TIP, SHIP_LAMPS };
 
+export const BUOY_LABEL_Y = -132;
+
 /** Ship paint by tier, which follows the sub's lowest of plating and oxygen tank level. */
 const SHIP_TIERS = [
   {
@@ -966,36 +968,15 @@ export function drawCloud(ctx: CanvasRenderingContext2D, seed: number, color = '
   }
 }
 
-export function drawBuoy(ctx: CanvasRenderingContext2D, t: number, label: string, dir: 1 | -1) {
-  ctx.save();
-  ctx.rotate(Math.sin(t * 1.7) * 0.08);
-  ctx.strokeStyle = '#2B3A67';
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.moveTo(0, -20);
-  ctx.lineTo(0, -80);
-  ctx.stroke();
-  ctx.fillStyle = '#F7C948';
-  ctx.beginPath();
-  ctx.moveTo(0, -80);
-  ctx.lineTo(dir * 30, -71);
-  ctx.lineTo(0, -62);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = '#E9505C';
-  rrect(ctx, -16, -26, 32, 30, 10);
-  ctx.fill();
-  ctx.fillStyle = '#FFFFFF';
-  ctx.fillRect(-16, -16, 32, 8);
-  ctx.restore();
+export function drawBuoyLabel(ctx: CanvasRenderingContext2D, label: string) {
   if (!label) return;
   ctx.font = '700 16px Fredoka, Nunito, sans-serif';
   ctx.textAlign = 'center';
   ctx.lineWidth = 5;
   ctx.strokeStyle = 'rgba(20,36,90,0.85)';
-  ctx.strokeText(label, 0, -96);
+  ctx.strokeText(label, 0, BUOY_LABEL_Y);
   ctx.fillStyle = '#FFFFFF';
-  ctx.fillText(label, 0, -96);
+  ctx.fillText(label, 0, BUOY_LABEL_Y);
   ctx.textAlign = 'left';
 }
 
@@ -2112,7 +2093,7 @@ function drawBarrel(ctx: CanvasRenderingContext2D, size: number, tint: number, s
   ctx.restore();
 }
 
-function drawStarfish(ctx: CanvasRenderingContext2D, fullSize: number, tint: number) {
+function drawStarfish(ctx: CanvasRenderingContext2D, fullSize: number, tint: number, slope: number) {
   const size = fullSize * 0.5;
   const color = STARFISH[Math.floor(frac(tint * 8.7) * STARFISH.length)];
   const arms = STAR_ARMS[Math.floor(frac(tint * 31.3) * STAR_ARMS.length)];
@@ -2121,6 +2102,7 @@ function drawStarfish(ctx: CanvasRenderingContext2D, fullSize: number, tint: num
   const R = 18 * size;
   ctx.save();
   ctx.translate(0, 3 * size);
+  ctx.rotate(Math.atan(slope));
   ctx.scale(1, 0.55);
   const star = () => {
     ctx.beginPath();
@@ -2322,6 +2304,7 @@ function kelpBlade(ctx: CanvasRenderingContext2D, len: number, width: number, sw
     const k = i / N;
     ctx.lineTo(...edge(k, half(k) * 0.85));
   }
+  ctx.quadraticCurveTo(0, half(0) * 2, ...edge(0, -half(0)));
   ctx.closePath();
   ctx.fillStyle = fill;
   ctx.fill();
@@ -2412,7 +2395,7 @@ export function drawDeco(ctx: CanvasRenderingContext2D, kind: DecoKind, size: nu
     return;
   }
   if (kind === 'starfish') {
-    drawStarfish(ctx, size, tint);
+    drawStarfish(ctx, size, tint, push);
     return;
   }
   if (kind === 'plank') {

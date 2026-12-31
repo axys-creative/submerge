@@ -11,7 +11,7 @@ import { drawKeeper } from '../art/keepers';
 import { buoyLabel, routesFrom, PORTALS } from '../data/routes';
 import { ULYSSES_DOME, ULYSSES_LIGHT_RGB, ULYSSES_GLOW_X, ULYSSES_GLOW_R, drawUlyssesLamps, drawUlyssesCage, clipOutUlyssesFront } from '../art/ulysses';
 import { drawDrops } from './wetSub';
-import { batteryLights, crumplePiece, drawSub, setSubShine, drawBumperPiece, pieceScale, drawWeight, glassGlow, drawGlassCracks, runningLights, sternStretch, anchorFor, lampFor, rearLampFor, challengerBoomTips, challengerViewport, CAPSULE_SIDE_VIEWPORT, COCKPIT, REAR_LAMP } from '../art/sub';
+import { batteryLights, crumplePiece, drawSub, setSubShine, drawBumperPiece, pieceScale, drawWeight, glassGlow, drawGlassCracks, runningLights, sternStretch, anchorFor, lampFor, rearLampFor, challengerBoomTips, challengerViewport, CAPSULE_SIDE_VIEWPORT, COCKPIT, REAR_LAMP, isStockSub } from '../art/sub';
 import { drawIslandGulls } from '../art/gulls';
 import { noseTip, propWake, SHIP_PROP_WAKE } from '../art/sub';
 import { drawSharkTankBack, drawSharkTankFront } from '../art/hammerhead';
@@ -21,19 +21,22 @@ import { TRITON_DOME } from '../art/triton';
 import { drawVessel, drawIceChunk, drawVesselCrust } from '../art/vessel';
 import { drawClawArm, drawClawHead, drawHook } from '../art/claw';
 import { drawPalm } from '../art/palms';
-import { drawShip, setShipLight, drawIsland, dockPoles, drawCloud, cloudShape, drawBuoy, drawPortal, drawPortalStone, drawWreck, drawDeco, drawFormation, CRANE_TIP, SHIP_LAMPS } from '../art/scenery';
+import { drawShip, setShipLight, drawIsland, dockPoles, drawCloud, cloudShape, drawBuoyLabel, BUOY_LABEL_Y, drawPortal, drawPortalStone, drawWreck, drawDeco, drawFormation, CRANE_TIP, SHIP_LAMPS } from '../art/scenery';
 import { drawRig, drawRigGlow, RIG_LAMPS, RIG_REACH, RIG_RISER } from '../art/rig';
+import { drawBuoy, drawBuoyLamp } from '../art/buoy';
 import { creatureRadius, BACKGROUND_KINDS, CREATURE_EXTENT, anglerRelSize } from '../data/creatures';
 import { drawCreature, drawSquidPiece, drawChew, drawLureBulb, anglerLure, lureGlow, leviathanGlows, drawLeviathanGlows } from '../art/creatures';
 import { drawItem, drawSparkle, drawStink } from '../art/items';
 import { drawRainFall, drawRainRipples, drawSnowFall } from './weather';
 import { drawLandPenguins, drawPolarSky, drawPolarUnder, drawPolarFloes, drawPolarGiant, clipToGiant, drawShelf, drawShelfFar, clipOutsideShelf, drawShelfSplash, drawShelfPenguins, drawPenguinPerch } from '../art/polar';
 import { waveY, swellY, chopAt, setSea, mixColor, lerp, clamp, wrapBubble } from '../util';
-import { BACK_LAYERS, type AirPocket, type Creature } from '../game/world';
+import { BACK_LAYERS, type AirPocket, type Creature, type World } from '../game/world';
 import { daylight, moonPhase } from './daylight';
 import { drawStars, drawShootingStar, drawAirplane, drawMoon, MOON_RADIUS } from './nightSky';
 import { lightCover, type Light } from './lighting';
 import { FrontLayer } from './frontLayer';
+import { drawSquidGrip } from '../art/squidGrip';
+import { caveOutline } from '../game/caveShape';
 
 const HARMLESS_OUTLINE_ALPHA = 0.75;
 
@@ -517,6 +520,26 @@ function drawCaustics(ctx: CanvasRenderingContext2D, p: AirPocket, t: number, x:
   }
 }
 
+/** Keeps a hidden cave's outline to its mouth and whatever surrounds the sub inside it. */
+function clipHiddenCaves(ctx: CanvasRenderingContext2D, world: World, left: number, right: number, bottom: number) {
+  for (const cave of world.def.caves ?? []) {
+    if (!cave.hidden || cave.x1 < left || cave.x0 > right) continue;
+    ctx.beginPath();
+    if (cave.x0 > left - 30) ctx.rect(left - 30, -100, cave.x0 - left + 30, bottom + 200);
+    if (cave.x1 < right + 30) ctx.rect(cave.x1, -100, right + 30 - cave.x1, bottom + 200);
+    ctx.moveTo(cave.x0, -100);
+    ctx.lineTo(cave.x1, -100);
+    for (let x = cave.x1; x > cave.x0; x -= 24) ctx.lineTo(x, world.floorAt(x) + 30);
+    ctx.lineTo(cave.x0, world.floorAt(cave.x0) + 30);
+    ctx.closePath();
+    for (const c of world.shownCircles(cave)) {
+      ctx.moveTo(c.x + c.r, c.y);
+      ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
+    }
+    ctx.clip();
+  }
+}
+
 /** Fills the part of a pocket above its waterline with air; the caller clips to the cave. */
 function drawAirPocket(ctx: CanvasRenderingContext2D, p: AirPocket, t: number, wall: string, sub: { x: number; y: number }) {
   const [x0, x1, top] = [p.x - p.r * 1.3, p.x + p.r * 1.3, p.level - p.r * 1.6];
@@ -957,28 +980,19 @@ export function renderScene(g: Game) {
       ctx.lineTo(right + 30, bottom + 30);
       ctx.closePath();
       ctx.clip();
-      const blobs = world.caveBlobs.filter((b) => b.x + b.r > left && b.x - b.r < right && world.caveShown(b.x, b.y));
-      for (const [color, extra] of [[mixColor(def.ground[1], '#FFFFFF', 0.14), 8], [mixColor(def.ground[1], '#050A1E', 0.7), 0]] as const) {
-        ctx.fillStyle = color;
-        ctx.beginPath();
-        for (const b of blobs) {
-          ctx.moveTo(b.x + b.r + extra, b.y);
-          ctx.arc(b.x, b.y, b.r + extra, 0, Math.PI * 2);
-        }
-        if (world.abyss) {
-          const pts = world.abyssOutline(Math.floor((left - 30) / 12) * 12, right + 30, 12, extra);
-          ctx.moveTo(pts[0][0], pts[0][1]);
-          for (const [x, y] of pts) ctx.lineTo(x, y);
-          ctx.closePath();
-        }
-        ctx.fill();
-      }
-      ctx.beginPath();
-      for (const b of blobs) {
-        ctx.moveTo(b.x + b.r, b.y);
-        ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
-      }
-      ctx.clip();
+      clipHiddenCaves(ctx, world, left, right, bottom);
+      const outline = caveOutline(world.caveShapes.filter((c) => c.right > left && c.left < right));
+      // The same white wash and width as the line along the sea floor.
+      const lining = ctx.createLinearGradient(0, 0, 0, world.floorMax);
+      lining.addColorStop(0, mixColor(def.ground[0], '#FFFFFF', 0.18));
+      lining.addColorStop(1, mixColor(def.ground[1], '#FFFFFF', 0.18));
+      ctx.strokeStyle = lining;
+      ctx.lineWidth = 8;
+      ctx.lineJoin = 'round';
+      ctx.stroke(outline);
+      ctx.fillStyle = mixColor(def.ground[1], '#050A1E', 0.7);
+      ctx.fill(outline);
+      ctx.clip(outline);
       for (const d of world.deco) {
         if (d.kind !== 'stone' || d.phase >= 5 || !inView(d.x)) continue;
         ctx.save();
@@ -1097,16 +1111,12 @@ export function renderScene(g: Game) {
     ctx.restore();
   }
   const z = g.save.zone;
-  if (routesFrom(z, 'east', g.owned).length && inView(world.width - SHIP_MARGIN - 40)) {
+  const buoys = (['east', 'west'] as const).filter((side) => routesFrom(z, side, g.owned).length && inView(buoyX(g, side)));
+  for (const side of buoys) {
+    const x = buoyX(g, side);
     ctx.save();
-    ctx.translate(world.width - SHIP_MARGIN - 40, waveY(world.width - SHIP_MARGIN - 40, t));
-    drawBuoy(ctx, t, hinted('east') ? '' : buoyText(g, 'east'), 1);
-    ctx.restore();
-  }
-  if (routesFrom(z, 'west', g.owned).length && inView(SHIP_MARGIN + 40)) {
-    ctx.save();
-    ctx.translate(SHIP_MARGIN + 40, waveY(SHIP_MARGIN + 40, t));
-    drawBuoy(ctx, t, hinted('west') ? '' : buoyText(g, 'west'), -1);
+    ctx.translate(x, waveY(x, t));
+    drawBuoy(ctx, t);
     ctx.restore();
   }
 
@@ -1240,6 +1250,14 @@ export function renderScene(g: Game) {
     c.scale(s.facing, 1);
     c.rotate(s.tilt);
   };
+  const grip = g.squidGrip.held;
+  const paintGrip = (c: CanvasRenderingContext2D, layer: 'back' | 'front') => {
+    if (grip) drawSquidGrip(c, grip, { x: s.x, y: s.y, vx: s.vx, facing: s.facing, tilt: s.tilt, ...g.subReach }, layer);
+  };
+  ctx.save();
+  ctx.translate(0, g.surfaceBob);
+  paintGrip(ctx, 'back');
+  ctx.restore();
   if (!intro && (!im || crush < 1)) {
     ctx.save();
     crumple(ctx);
@@ -1281,6 +1299,7 @@ export function renderScene(g: Game) {
   const aboard = g.clingers.onHull;
   ctx.save();
   ctx.translate(0, g.surfaceBob);
+  paintGrip(ctx, 'front');
   for (const c of g.clingers.all) drawCreature(ctx, c);
   ctx.restore();
   if (tankAt) {
@@ -1401,6 +1420,15 @@ export function renderScene(g: Game) {
     ctx.save();
     ctx.translate(def.rig.x, 0);
     drawRigGlow(ctx, t, night);
+    ctx.restore();
+  }
+
+  for (const side of buoys) {
+    const x = buoyX(g, side);
+    ctx.save();
+    ctx.translate(x, waveY(x, t));
+    drawBuoyLamp(ctx, t, lampNight);
+    drawBuoyLabel(ctx, hinted(side) ? '' : buoyText(g, side));
     ctx.restore();
   }
 
@@ -1634,7 +1662,8 @@ export function renderScene(g: Game) {
     }
     for (const kind of g.inSight) g.noteSeen(kind);
   }
-  if (aboard.length) crabCover.capture(ctx, aboard.map((c) => ({ x: c.x, y: c.y + g.surfaceBob, r: CREATURE_EXTENT[c.kind] })));
+  const covering = grip ? [...aboard, grip.c] : aboard;
+  if (covering.length) crabCover.capture(ctx, covering.map((c) => ({ x: c.x, y: c.y + g.surfaceBob, r: CREATURE_EXTENT[c.kind] })));
   const dark = bottom > lerp(startPx, 0, night) && !g.debugFast;
   const darkness = [{ k, ox, oy, left, top, w: W, h: H }, startPx, deepPx] as const;
   const darkStyle = [night, space ? '22,2,5' : '3,7,24', g.isShark ? 1 - lerp(SHARK_MIN_LIGHT, SHARK_DEEP_LIGHT, g.sharkVision) : 1] as const;
@@ -1698,10 +1727,10 @@ export function renderScene(g: Game) {
     crumple(ctx);
     ctx.save();
     crumplePiece(ctx, 'hull', crush);
-    if (g.save.skin !== 'oceangate' && g.save.skin !== 'sm13' && g.save.skin !== 'triton' && g.save.skin !== 'ulysses' && g.save.skin !== 'challenger' && g.save.skin !== 'hammerhead') runningLights(ctx, t, g.warning, sternStretch(g.up.cargo), g.save.skin === 'standard' || g.save.skin === 'blue');
+    if (g.save.skin !== 'oceangate' && g.save.skin !== 'sm13' && g.save.skin !== 'triton' && g.save.skin !== 'ulysses' && g.save.skin !== 'challenger' && g.save.skin !== 'hammerhead') runningLights(ctx, t, g.warning, sternStretch(g.up.cargo), isStockSub(g.save.skin));
     if (g.save.skin === 'ulysses') drawUlyssesLamps(ctx, g.lampLevel);
     ctx.restore();
-    if (g.save.skin === 'standard' || g.save.skin === 'blue' || g.save.skin === 'capsule') {
+    if (isStockSub(g.save.skin) || g.save.skin === 'capsule') {
       ctx.save();
       crumplePiece(ctx, 'battery', crush);
       ctx.translate(-sternStretch(g.up.cargo), 0);
@@ -1737,12 +1766,13 @@ export function renderScene(g: Game) {
     }
     ctx.restore();
   }
-  if (aboard.length) {
+  if (covering.length) {
     ctx.save();
     ctx.translate(0, g.surfaceBob);
-    // crabs on the hull block the sub's beams and windows
+    // crabs and squid on the hull block the sub's beams and windows
     const shade = dark ? g.lighting.paint(...darkness, lights.filter((l) => !l.sub || l.hull), ...darkStyle) : undefined;
     crabCover.restore(ctx, (c) => {
+      paintGrip(c, 'front');
       for (const crab of aboard) drawCreature(c, crab);
     }, shade);
     ctx.restore();
@@ -1792,10 +1822,11 @@ export function renderScene(g: Game) {
   }
   for (const b of g.blips) {
     const a = Math.min(1, b.life / 0.6);
-    const color = b.danger ? '255,90,95' : b.shape || b.animal ? '150,245,170' : b.trash ? '150,190,215' : '255,211,77';
+    const color = b.danger ? '255,90,95' : b.shape || b.animal ? '255,255,255' : b.trash ? '150,190,215' : '255,211,77';
     if (b.echo) {
-      const c = b.echo;
-      if (c.state !== 'dead' && !g.onScreen(c.x, c.y, creatureRadius(c))) drawEcho(ctx, g, c, b.max - b.life, a);
+      const e = b.echo;
+      const gone = 'alive' in e ? !e.alive || g.onScreen(e.x, e.y) : e.state === 'dead' || g.onScreen(e.x, e.y, creatureRadius(e));
+      if (!gone) drawEcho(ctx, g, e, b.max - b.life, a, color);
       continue;
     }
     if (b.weight !== undefined) {
@@ -2203,7 +2234,7 @@ function drawArrivalHint(g: Game, k: number, ox: number, oy: number) {
   const isl = g.world.def.islands.find((i) => i.name === hint.id);
   if (side) {
     hint.x = buoyX(g, side);
-    hint.y = waveY(hint.x, g.t) - 96;
+    hint.y = waveY(hint.x, g.t) + BUOY_LABEL_Y;
     hint.size = 16;
     hint.name = buoyText(g, side);
   } else if (isl) {
@@ -2340,8 +2371,8 @@ function drawRich(ctx: CanvasRenderingContext2D, text: string, cx: number, cy: n
   ctx.textBaseline = baseline;
 }
 
-/** Small red rings arriving from just past the screen edge, on the side the danger is. */
-function drawEcho(ctx: CanvasRenderingContext2D, g: Game, c: { x: number; y: number }, age: number, alpha: number) {
+/** Small rings arriving from just past the screen edge, on the side the danger is. */
+function drawEcho(ctx: CanvasRenderingContext2D, g: Game, c: { x: number; y: number }, age: number, alpha: number, color: string) {
   const { cam, view } = g;
   const dx = c.x - cam.x;
   const dy = c.y - cam.y;
@@ -2354,7 +2385,7 @@ function drawEcho(ctx: CanvasRenderingContext2D, g: Game, c: { x: number; y: num
   ctx.lineCap = 'round';
   for (let i = 0; i < 3; i++) {
     const p = (age * 0.9 + i / 3) % 1;
-    ctx.strokeStyle = `rgba(255,90,95,${alpha * Math.sin(p * Math.PI) * 0.85})`;
+    ctx.strokeStyle = `rgba(${color},${alpha * Math.sin(p * Math.PI) * 0.85})`;
     ctx.beginPath();
     ctx.arc(x, y, (8 + p * 32) / view.zoom, facing + Math.PI - 0.7, facing + Math.PI + 0.7);
     ctx.stroke();

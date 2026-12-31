@@ -40,7 +40,7 @@ export function toSurface(solid: Solid, x: number, y: number, nx: number, ny: nu
 
 /** Sets a crab on the rock at (x, y), facing out from it, or returns false when there is no surface there. */
 export function cling(c: Creature, world: World, x: number, y: number) {
-  const solid = world.solidNear(x, y, SEARCH + 40);
+  const solid: Solid = (px, py) => world.caveSolid(px, py);
   const n = normalAt(solid, x, y, { nx: 0, ny: -1 });
   const at = toSurface(solid, x, y, n.nx, n.ny);
   if (!at) return false;
@@ -55,7 +55,7 @@ export function cling(c: Creature, world: World, x: number, y: number) {
 export function crawlCrab(c: Creature, spec: Walker, dt: number, world: World, target: { x: number; y: number } | null) {
   if (target && Math.hypot(target.x - c.x, target.y - c.y) > ACTIVE_RANGE) return;
   const d = target ? Math.hypot(target.x - c.x, target.y - c.y) : Infinity;
-  const solid = world.solidNear(c.x, c.y, 80);
+  const solid: Solid = (px, py) => world.caveSolid(px, py);
   let { nx, ny } = c.crawl!;
   const fleeing = d < spec.flee;
   // the tangent (-ny, nx) is rightward on a floor, so this turns a crab's heading away from the sub

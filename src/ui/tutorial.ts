@@ -1,4 +1,5 @@
-import { drawShip, drawIsland, drawBuoy, drawCloud, CRANE_TIP } from "../art/scenery";
+import { drawShip, drawIsland, drawBuoyLabel, drawCloud, CRANE_TIP } from "../art/scenery";
+import { drawBuoy, drawBuoyLamp } from "../art/buoy";
 import { drawSub, anchorFor, lampFor } from "../art/sub";
 import { drawItem } from "../art/items";
 import { drawCreature } from "../art/creatures";
@@ -477,7 +478,11 @@ const PAGES: Page[] = [
       sky(ctx, horizon);
       clouds(ctx, horizon, 1, 0, t);
       water(ctx, horizon);
-      stage(ctx, 540, horizon, 0.7, () => drawBuoy(ctx, t, "Next zone →", 1));
+      stage(ctx, 540, horizon, 0.7, () => {
+        drawBuoy(ctx, t);
+        drawBuoyLamp(ctx, t, 0);
+        drawBuoyLabel(ctx, "Next zone →");
+      });
       stage(ctx, 220 + Math.sin(t * 0.5) * 30, horizon, 0.5, () => {
         ctx.translate(0, Math.sin(t * 2) * 2);
         shipWithSub(ctx, t, 1, 1, true);

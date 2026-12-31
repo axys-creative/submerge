@@ -30,10 +30,16 @@ const GLASS = '#A8E1F2';
 
 const BLUE_TANK = { fill: '#2F7FD6', shine: '#8CBFF2', cap: '#1B4F8F', stripe: '#14161B', mark: '#E8EDF5' };
 
-/** The Blue Sub wears one hull, tank and propeller color whatever plating and tank level is owned. */
+const RED_TANK = { fill: '#D93A33', shine: '#F49A92', cap: '#8C1C19', stripe: '#14161B', mark: '#FBEAE6' };
+
+/** The Blue and Red Subs each wear one hull, tank and propeller color whatever plating and tank level is owned. */
 export const RECOLORS: Partial<Record<SkinId, { plating: Plating; tank: typeof BLUE_TANK; prop: string }>> = {
   blue: { plating: { body: '#2F7FD6', cabin: '#1B4F8F', band: '#14161B', tower: '#5C9FE6', shade: '#2569B5' }, tank: BLUE_TANK, prop: '#14161B' },
+  red: { plating: { body: '#D93A33', cabin: '#8C1C19', band: '#14161B', tower: '#EC6A60', shade: '#BC2E29' }, tank: RED_TANK, prop: '#14161B' },
 };
+
+/** The standard sub or a recolor of it. */
+export const isStockSub = (skin: SkinId) => skin === 'standard' || skin in RECOLORS;
 
 const loadLogo = (url: string) => {
   const img = new Image();
@@ -875,7 +881,7 @@ const PROP_SIZE = [
 /** Where the propeller's rear edge is and how tall it is, which sets where the wake swirl starts and how wide. Skins without the stock propeller get a middling one at the stern. */
 export function propWake(level: number, cargo: number, skin: SkinId) {
   const h = PROP_SIZE[level]?.h ?? 36;
-  if (skin !== 'standard' && skin !== 'blue' && skin !== 'capsule') return { x: -72, h: 30 };
+  if (!isStockSub(skin) && skin !== 'capsule') return { x: -72, h: 30 };
   return { x: -60 - (PROP_SIZE[level]?.w ?? 20) - STERN_STRETCH[cargo], h };
 }
 /** How far ahead of center the nose is, for the swirl drawn there on straight climbs and dives. */
@@ -1118,7 +1124,7 @@ const CRACKS: [number, number][][] = [
 
 /** Cracks spreading from a point on the front glass; `progress` runs 0 to 1. */
 export function drawGlassCracks(ctx: CanvasRenderingContext2D, progress: number, skin: SkinId = 'standard') {
-  const standard = skin === 'standard' || skin === 'blue';
+  const standard = isStockSub(skin);
   ctx.save();
   if (standard) {
     ctx.beginPath();
@@ -1203,7 +1209,7 @@ export function glassGlow(ctx: CanvasRenderingContext2D, amount: number, skin: S
     ctx.restore();
     return;
   }
-  if (skin !== 'standard' && skin !== 'blue') {
+  if (!isStockSub(skin)) {
     if (skin === 'capsule') capsuleViewport(ctx, 3.5);
     else {
       const at = skin === 'sm13' ? LOST_PORTHOLE : skin === 'triton' ? { x: 0, y: 0 } : CAPSULE_VIEWPORT;

@@ -6,7 +6,7 @@ import type { Creature, World } from './world';
 
 /** Share of the sub's speed each clinging crab takes. */
 const DRAG: Partial<Record<CreatureKind, number>> = { crab: 0.1, spidercrab: 0.2 };
-const MIN_PACE = 0.3;
+export const MIN_PACE = 0.3;
 /** Seconds a crab holds on: a range in Classic, a flat time in Casual and Kid. */
 const CLING_TIME: [number, number] = [5, 10];
 const GENTLE_CLING_TIME = 3;
@@ -201,8 +201,7 @@ export class Clingers {
       const onFloor = c.y >= floor - stand && c.y < floor + 10 && world.crabGround(c.x, c.maxY / PX_PER_M + 20, spec);
       if (!onFloor) {
         // anything else solid is cave rock, a steep face or a mouth's edge, which it clings to
-        const solid = world.solidNear(c.x, c.y, 60);
-        if (!solid(c.x, under) || !cling(c, world, c.x, under)) continue;
+        if (!world.caveSolid(c.x, under) || !cling(c, world, c.x, under)) continue;
       } else {
         c.y = floor - stand;
         c.tilt = Math.atan2(Math.sin(c.tilt), Math.cos(c.tilt));

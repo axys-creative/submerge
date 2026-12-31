@@ -88,7 +88,7 @@ export interface SaveData {
 
 /** Whether every achievement (one clean-up per zone with trash, plus Fully Loaded) has been earned. */
 export function allAchievementsEarned(s: SaveData) {
-  return ['upgraded', 'bestiary', 'friends'].every((a) => s.achievements.includes(a)) && ZONES.every((z, i) => !z.trash || s.achievements.includes(`trash-${i}`));
+  return ['upgraded', 'bestiary', 'friends', 'crabs'].every((a) => s.achievements.includes(a)) && ZONES.every((z, i) => !z.trash || s.achievements.includes(`trash-${i}`));
 }
 
 /** Whether every upgrade is maxed and every piece of gear is owned, including the candles and dive weights. */
@@ -227,7 +227,7 @@ export function sanitize(raw: any): SaveData | null {
   if (Array.isArray(raw.shopsVisited)) s.shopsVisited = [...new Set<string>(raw.shopsVisited.filter((n: unknown): n is string => typeof n === 'string'))];
   s.monsterWoke = raw.monsterWoke === true || (!Array.isArray(raw.visited) && PORTALS.some((p) => p.chase && p.zone === s.zone));
   if (Array.isArray(raw.achievements)) {
-    s.achievements = raw.achievements.filter((a: unknown) => typeof a === 'string' && (a === 'upgraded' || a === 'bestiary' || a === 'friends' || (/^trash-\d+$/.test(a) && Number(a.slice(6)) < ZONES.length)));
+    s.achievements = raw.achievements.filter((a: unknown) => typeof a === 'string' && (a === 'upgraded' || a === 'bestiary' || a === 'friends' || a === 'crabs' || (/^trash-\d+$/.test(a) && Number(a.slice(6)) < ZONES.length)));
   }
   if (Array.isArray(raw.seen)) s.seen = [...new Set<CreatureKind>(raw.seen.filter((k: unknown): k is CreatureKind => BESTIARY.includes(k as CreatureKind)))];
   s.candleClaimed = Array.isArray(raw.candleClaimed)

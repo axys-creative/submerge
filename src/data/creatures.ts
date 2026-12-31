@@ -307,6 +307,8 @@ export const pitchOf = (c: { vx: number; vy: number; pitch?: number }, limit: nu
 export type SonarDot = "medium" | "large";
 const SONAR_DOTS: Partial<Record<CreatureKind, SonarDot>> = {
   orca: "medium",
+  colossal: "medium",
+  giant: "medium",
   whale: "large",
   whitewhale: "large",
   bluewhale: "large",

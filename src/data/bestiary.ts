@@ -51,6 +51,6 @@ export const BEHAVIOR: Record<Exclude<CreatureKind, 'leviathan'>, string> = {
   narwhal: 'Cruises the icy water in small pods, long tusk first.',
   whale: 'Cruises slowly in the midnight dark, and now and then rises to the surface to breathe.',
   whitewhale: 'Lives like any sperm whale, but lunges when you get close.',
-  colossal: 'Ambushes from far away with a sudden lunge.',
-  giant: 'Lunges with its long tentacles when you get close.',
+  colossal: 'Ambushes from far away, wraps around the sub and tears off a bumper.',
+  giant: 'Grabs on with its long tentacles and tears off a bumper.',
 };
