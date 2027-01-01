@@ -3145,7 +3145,20 @@ textarea:focus {
 
 .is-touch #ui .minimap-tab {
   transform-origin: left calc(100% + 75px);
+}
+
+/* Touch screens have no pin switch: tapping the map or its label folds it away and back. */
+.is-touch .map-pin {
+  display: none;
+}
+
+.is-touch #ui :is(.minimap, .minimap-tab) {
   pointer-events: auto;
+  transition: opacity 0.4s, transform 0.5s ease, translate 0.35s ease, clip-path 0.35s ease;
+}
+
+.is-touch #ui.map-right .minimap {
+  clip-path: inset(0 -6px -6px -6px);
 }
 
 #ui.ui-docked .minimap,
@@ -4333,6 +4346,10 @@ body:not(.is-touch) #ui.map-unpinned:has(.map-hot:hover, .minimap:hover, .minima
   transition: opacity 0.4s, transform 0.5s ease, translate 0.35s ease;
 }
 
+.is-touch #ui.map-unpinned:not(.map-right) .minimap-tab {
+  padding: 7px 8px 8px;
+}
+
 .is-touch #ui.map-unpinned .minimap-tab {
   translate: 0 75px;
   transition: opacity 0.4s, transform 0.5s ease, translate 0.35s ease;
@@ -5447,4 +5464,118 @@ body:not(.is-touch) #ui.map-right.map-unpinned:has(.minimap:hover, .minimap-tab:
 /* The dev panel stops short of the map. */
 body:not(.is-touch) #ui.map-right > .debug-upgrades {
   max-height: calc(100% - var(--map-top) - (var(--map-tab) + 130px) * var(--ui-map, 1) - 24px);
+}
+
+/* ---- Position pickers (settings) ---- */
+
+.pos-pick {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--line);
+}
+
+.pos-pick-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 44px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--sea);
+  translate: calc(var(--i) * 100%) 0;
+  transition: translate 0.4s cubic-bezier(0.3, 1.3, 0.5, 1);
+}
+
+.pos-pick button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--ink-soft);
+  cursor: pointer;
+  transition: color 0.25s;
+}
+
+.pos-pick button[aria-pressed='true'] {
+  color: #fff;
+}
+
+.pos-pick button:hover:not([aria-pressed='true']) {
+  color: var(--ink);
+}
+
+.pos-pick svg {
+  width: 24px;
+  height: 20px;
+}
+
+.pos-pick .line {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.pos-pick .fill {
+  fill: currentColor;
+}
+
+.pos-tip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 10;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: #14245a;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+  pointer-events: none;
+  transform-origin: 50% calc(100% + 10px);
+  opacity: 0;
+  scale: 0.8;
+  transition: opacity 0.15s, scale 0.25s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+.pos-tip.show {
+  opacity: 1;
+  scale: 1;
+}
+
+.pos-ghost {
+  position: fixed;
+  box-sizing: border-box;
+  border: 3px dashed #fff;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.18);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s, left 0.3s, top 0.3s, width 0.3s, height 0.3s;
+}
+
+.pos-ghost.show {
+  opacity: 1;
+}
+
+.pos-ghost ~ .card {
+  position: relative;
+}
+
+.overlay:has(> .card.closing) .pos-ghost {
+  opacity: 0;
+}
+
+#ui.map-measure :is(.minimap, .minimap-tab) {
+  transition: none !important;
 }

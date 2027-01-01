@@ -286,6 +286,8 @@ export class AudioManager {
   private musicDepth: GainNode | null = null;
   private muffle = 0;
   private zenPaused = true;
+  /** Set when the music player also plays aboard the ship. */
+  zenAnywhere = false;
   zenTrack = 0;
   private zenEl: HTMLAudioElement | null = null;
   private zenBus: GainNode | null = null;

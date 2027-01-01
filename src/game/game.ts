@@ -1545,7 +1545,7 @@ export class Game {
     );
     this.audio.setMenu(this.intro);
     this.audio.setMusicOff(!!this.world.def.space);
-    if (this.mode !== "diving") this.audio.zenPause();
+    if (this.mode !== "diving" && !this.audio.zenAnywhere) this.audio.zenPause();
     this.audio.setNightMusic(daylight(this.day).night > 0.5);
     this.audio.setCrimson(
       !!this.world.def.space && this.underwater,

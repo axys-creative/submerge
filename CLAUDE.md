@@ -270,6 +270,18 @@ The ship uses the sonar too, with numbers in `STATS`. From level 1 it calls out 
 
 While docked, L turns the ship's two spotlights off and on (once a spotlight is owned, and only while they are lit: at night or in Crimson Sea), and O cycles the ship sonar: off (no pings, readout or treasure call), readout as an icon, readout in full; at sonar level 1, which has no readout, just off and on. Off lasts until the next dive (`shipLampOff`, `shipSonarOff` in `src/game/game.ts`); the icon or full choice is remembered. Separate from the sub's own switches, and there is no touch control for turning either off.
 
+## Minimap and depth meter position
+
+Settings > General > Interface has a sliding icon picker for each (`src/ui/positionPicker.ts`). Hovering an icon shows its name in a tooltip that follows the mouse and tilts with its sideways speed, and a dashed outline where that part would go; picking one glides it there. Touch screens get no tooltip or outline, and reduced motion gets no tilt or glide. Pickers use the small buttons' corner radius (12px, 9px for the sliding knob).
+
+## Minimap pin
+
+With a mouse, a switch on the minimap's label pins it; unpinned, it slides away and rises on hover. Touch screens have no switch: tapping the map or its label folds it down to the label and back.
+
+## Sub music player
+
+Settings > General > Interface picks when the player (top left) shows: Always (it also plays aboard the ship), Sub only (the default: on dives, and its music stops on docking) or Never (the default on phones). With Sub only, opening the menu while docked shows it only once the Interface section is open.
+
 ## Dive camera zoom
 
 Zones 3 to 5 and Frozen Expanse have a slight `baseZoom` (0.95, 0.92, 0.9, 0.9) that multiplies the rest; the others have none (the Catalog test zone has its own 0.7). Diving is at that zoom until the sonar is on (auto, on, or any mode that has it running), then it eases out to `STATS.sonarZoom` for the sonar level, and switching it off zooms back in. So does a battery too low for a ping, once the last ping has faded; the spotlight zoom does not depend on the battery. The lit spotlight zooms out a little too (`STATS.lampZoom`); it doesn't stack, the wider of the two wins. Inside a headland cave while zoomed out, it comes `STATS.caveZoomPull` of the way back toward 1 (`diveZoomBase` in `src/game/game.ts`). The Abyss cavern, boost and fast-test zooms still override.

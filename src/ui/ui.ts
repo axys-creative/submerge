@@ -91,6 +91,7 @@ import { CREATURES, CREATURE_EXTENT, type CreatureKind } from "../data/creatures
 import { esc, money, mixColor } from "../util";
 import { shelfPolygon } from "../art/polar";
 import { caveOutline } from "../game/caveShape";
+import { glide, pickerRow, setupPickers, syncPicker, type MapPos, type MusicShow } from "./positionPicker";
 
 const ICON = {
   fullscreen:
@@ -139,11 +140,12 @@ const UI_SCALE_KEY = "submerge.ui-scale.v2";
 const TOUCH_HIDDEN_KEY = "submerge.touch-hidden.v1";
 const SKINS_SHORTCUT_KEY = "submerge.skins-shortcut.v1";
 const MUSIC_PLAYER_KEY = "submerge.music-player.v1";
-const defaultMusicPlayer = () =>
-  !matchMedia("(pointer: coarse) and (max-width: 520px), (pointer: coarse) and (max-height: 520px)")
-    .matches;
+const defaultMusicShow = (): MusicShow =>
+  matchMedia("(pointer: coarse) and (max-width: 520px), (pointer: coarse) and (max-height: 520px)")
+    .matches
+    ? "never"
+    : "sub";
 const MAP_POS_KEY = "submerge.map-pos.v1";
-type MapPos = "left" | "center" | "right";
 const defaultMapPos = (): MapPos => (matchMedia("(pointer: coarse)").matches ? "center" : "left");
 const DEPTH_POS_KEY = "submerge.depth-pos.v1";
 const UI_SCALE_OLD_KEY = "submerge.ui-scale.v1";
@@ -505,15 +507,13 @@ export class UI {
     setPinned(pinned);
     pin.addEventListener("mousedown", (e) => e.preventDefault());
     $(this.root, ".minimap-tab").addEventListener("click", (e) => {
-      if (!this.touch && !(e.target as Element).closest("#map-pin")) return;
+      if (this.touchDetected) return setPinned(!pinned);
+      if (!(e.target as Element).closest("#map-pin")) return;
       setPinned(!pinned);
-      this.toast(
-        pinned
-          ? "Minimap pinned"
-          : this.touch
-            ? "Minimap hidden: tap its label to show it"
-            : "Minimap unpinned: hover to reveal it",
-      );
+      this.toast(pinned ? "Minimap pinned" : "Minimap unpinned: hover to reveal it");
+    });
+    $(this.root, "#minimap").addEventListener("click", () => {
+      if (this.touchDetected) setPinned(!pinned);
     });
     try {
       const saved = JSON.parse(localStorage.getItem(UI_SCALE_KEY) ?? "null");
@@ -538,12 +538,14 @@ export class UI {
     try {
       this.setSkinsShortcut(localStorage.getItem(SKINS_SHORTCUT_KEY) === "1", false);
     } catch {}
-    let musicPlayer = defaultMusicPlayer();
+    let musicShow = defaultMusicShow();
     try {
       const saved = localStorage.getItem(MUSIC_PLAYER_KEY);
-      if (saved) musicPlayer = saved === "1";
+      // "1" and "0" are from when this was an on/off switch
+      if (saved === "always") musicShow = "always";
+      else if (saved) musicShow = saved === "sub" || saved === "1" ? "sub" : "never";
     } catch {}
-    this.setMusicPlayer(musicPlayer, false);
+    this.setMusicShow(musicShow, false);
     this.setupTouch();
     const landing = takeLanding();
     if (!landing) this.showSplash();
@@ -569,17 +571,16 @@ export class UI {
     } catch {}
   }
 
-  private musicPlayer = true;
-  private setMusicPlayer(on: boolean, save = true) {
-    this.musicPlayer = on;
-    this.root.classList.toggle("no-music-player", !on);
-    if (!on) this.game.audio.zenPause();
-    const sw = this.modal.querySelector<HTMLElement>("#music-player");
-    sw?.classList.toggle("on", on);
-    sw?.setAttribute("aria-checked", String(on));
+  private musicShow: MusicShow = "sub";
+  private setMusicShow(show: MusicShow, save = true) {
+    this.musicShow = show;
+    this.root.classList.toggle("no-music-player", show === "never");
+    this.game.audio.zenAnywhere = show === "always";
+    if (show === "never") this.game.audio.zenPause();
+    syncPicker(this.modal, "music", show);
     if (!save) return;
     try {
-      localStorage.setItem(MUSIC_PLAYER_KEY, on ? "1" : "0");
+      localStorage.setItem(MUSIC_PLAYER_KEY, show);
     } catch {}
   }
 
@@ -598,14 +599,12 @@ export class UI {
 
   private depthRight = false;
   private setDepthRight(on: boolean, save = true) {
+    const apply = () => this.root.classList.toggle("depth-right", on);
+    if (on !== this.depthRight && this.modal.querySelector(".pos-pick") && !this.modal.hidden)
+      glide(this.root, apply);
+    else apply();
     this.depthRight = on;
-    this.root.classList.toggle("depth-right", on);
-    this.modal.querySelectorAll<HTMLElement>("[data-depth-pos]").forEach((b) => {
-      const active = (b.dataset.depthPos === "right") === on;
-      b.classList.toggle("blue", active);
-      b.classList.toggle("ghost", !active);
-      b.setAttribute("aria-pressed", String(active));
-    });
+    syncPicker(this.modal, "depth", on ? "right" : "left");
     if (!save) return;
     try {
       localStorage.setItem(DEPTH_POS_KEY, on ? "right" : "left");
@@ -614,15 +613,15 @@ export class UI {
 
   private mapPos: MapPos = "left";
   private setMapPos(pos: MapPos, save = true) {
+    const apply = () => {
+      this.root.classList.toggle("map-center", pos === "center");
+      this.root.classList.toggle("map-right", pos === "right");
+    };
+    if (pos !== this.mapPos && this.modal.querySelector(".pos-pick") && !this.modal.hidden)
+      glide(this.root, apply);
+    else apply();
     this.mapPos = pos;
-    this.root.classList.toggle("map-center", pos === "center");
-    this.root.classList.toggle("map-right", pos === "right");
-    this.modal.querySelectorAll<HTMLElement>("[data-map-pos]").forEach((b) => {
-      const active = b.dataset.mapPos === pos;
-      b.classList.toggle("blue", active);
-      b.classList.toggle("ghost", !active);
-      b.setAttribute("aria-pressed", String(active));
-    });
+    syncPicker(this.modal, "map", pos);
     if (!save) return;
     try {
       localStorage.setItem(MAP_POS_KEY, pos);
@@ -924,7 +923,9 @@ export class UI {
     const s = g.sub;
     const diving = g.mode === "diving";
     this.updateZen();
-    $(this.root, "#zen-player").classList.toggle("away", !diving && this.modalKind !== "menu");
+    // while docked, the settings menu shows it only with its Interface section open
+    const musicPreview = this.modalKind === "menu" && !!this.modal.querySelector("#general-acc[open] #interface-acc[open]");
+    $(this.root, "#zen-player").classList.toggle("away", !diving && this.musicShow !== "always" && !musicPreview);
     this.root.classList.toggle("ui-docked", !diving);
     this.root.querySelectorAll(".seg").forEach((seg) => seg.classList.toggle("away", !diving));
 
@@ -2607,7 +2608,7 @@ export class UI {
             </ul>
           </details>
         </details>
-        <details class="acc">
+        <details class="acc" id="general-acc">
           <summary>${gearsIcon}General</summary>
           <details class="subacc">
             <summary>Difficulty</summary>
@@ -2635,7 +2636,7 @@ export class UI {
             <label class="sound-row">Submarine music volume <input type="range" id="sub-music-volume" min="0" max="100" value="${Math.round(g.audio.subMusicVolume * 100)}" style="--p:${Math.round(g.audio.subMusicVolume * 100)}%"><span class="range-val">${Math.round(g.audio.subMusicVolume * 100)}%</span></label>
             <button class="btn small ghost" id="sound-reset" type="button">Reset to default</button>
           </details>
-          <details class="subacc">
+          <details class="subacc" id="interface-acc">
             <summary>Interface</summary>
             ${this.uiSliderRow("ui-scale", "Interface size", this.uiMaster())}
             ${UI_GROUPS.filter(({ id }) => id !== "touch" || this.touch)
@@ -2643,27 +2644,10 @@ export class UI {
                 this.uiSliderRow(`ui-scale-${id}`, label, Math.round(this.uiScales[id] * 100)),
               )
               .join("\n          ")}
-            <div class="sound-row switch-row"><span>Minimap position</span><span>${[
-              ["left", "Bottom left"],
-              ["center", "Bottom center"],
-              ["right", "Top right"],
-            ]
-              .map(
-                ([v, t]) =>
-                  `<button class="btn small ${v === this.mapPos ? "blue" : "ghost"}" type="button" data-map-pos="${v}" aria-pressed="${v === this.mapPos}">${t}</button>`,
-              )
-              .join(" ")}</span></div>
-            <div class="sound-row switch-row"><span>Depth meter position</span><span>${[
-              ["left", "Left"],
-              ["right", "Right"],
-            ]
-              .map(
-                ([v, t]) =>
-                  `<button class="btn small ${(v === "right") === this.depthRight ? "blue" : "ghost"}" type="button" data-depth-pos="${v}" aria-pressed="${(v === "right") === this.depthRight}">${t}</button>`,
-              )
-              .join(" ")}</span></div>
+            ${pickerRow("map", this.mapPos)}
+            ${pickerRow("depth", this.depthRight ? "right" : "left")}
             ${this.touchDetected ? `<div class="sound-row switch-row"><span>Touch controls</span><button class="dim-switch${this.touchHidden ? "" : " on"}" id="touch-controls" type="button" role="switch" aria-checked="${!this.touchHidden}" aria-label="Touch controls"><span class="dim-knob"></span></button></div>` : ""}
-            <div class="sound-row switch-row"><span>Show sub music player</span><button class="dim-switch${this.musicPlayer ? " on" : ""}" id="music-player" type="button" role="switch" aria-checked="${this.musicPlayer}" aria-label="Show sub music player"><span class="dim-knob"></span></button></div>
+            ${pickerRow("music", this.musicShow)}
             <div class="sound-row switch-row"><span>Show skins shortcut</span><button class="dim-switch${this.skinsShortcut ? " on" : ""}" id="skins-shortcut" type="button" role="switch" aria-checked="${this.skinsShortcut}" aria-label="Show skins shortcut"><span class="dim-knob"></span></button></div>
             <p class="muted">The top slider resizes everything at once. The others resize one part each.</p>
             <button class="btn small ghost" id="ui-scale-reset" type="button">Reset to default</button>
@@ -2746,6 +2730,7 @@ export class UI {
         <p class="version">Version ${GAME_VERSION}</p>
       </div>`,
     );
+    setupPickers(this.root, this.modal);
     const skinsAcc = $<HTMLDetailsElement>(this.modal, "#skins-acc");
     const catalogAcc = $<HTMLDetailsElement>(this.modal, "#catalog-acc");
     const upgradesAcc = $<HTMLDetailsElement>(this.modal, "#upgrades-acc");
@@ -2835,7 +2820,8 @@ export class UI {
         ($(this.modal, "#sound-on") as HTMLInputElement).checked = true;
       }
       if (target.closest("#touch-controls")) this.setTouchHidden(!this.touchHidden);
-      if (target.closest("#music-player")) this.setMusicPlayer(!this.musicPlayer);
+      const music = target.closest<HTMLElement>("[data-music-pos]");
+      if (music) this.setMusicShow(music.dataset.musicPos as MusicShow);
       if (target.closest("#skins-shortcut")) this.setSkinsShortcut(!this.skinsShortcut);
       const mode = target.closest<HTMLElement>("[data-difficulty]");
       if (mode) {
@@ -2859,7 +2845,7 @@ export class UI {
         } catch {}
         this.setTouchHidden(false);
         this.setSkinsShortcut(false);
-        this.setMusicPlayer(defaultMusicPlayer(), false);
+        this.setMusicShow(defaultMusicShow(), false);
         try {
           localStorage.removeItem(MUSIC_PLAYER_KEY);
         } catch {}
