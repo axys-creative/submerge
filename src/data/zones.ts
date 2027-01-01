@@ -54,6 +54,8 @@ export interface CaveDef {
   hidden?: boolean;
   /** Skeleton pieces scattered on the floors of the tunnels above the cavern. */
   bones?: number;
+  /** Stalactites and stalagmites in every room and level tunnel, counted by size. */
+  dripstone?: boolean;
   /** Rocks and starfish lying on the floors of the tunnels. */
   stones?: number;
   starfish?: number;
@@ -97,6 +99,8 @@ export interface ZoneDef {
   ground: [string, string];
   /** Depths in meters where the water starts to darken and where it is fully dark. */
   darkness: [number, number];
+  /** Caves are shaded darker than the water around them. */
+  dimCaves?: boolean;
   items: number;
   /** Depth in meters past which floor items are chosen as if they lay at this depth, so a deep zone still has loot. */
   lootCap?: number;
@@ -249,6 +253,7 @@ export const ZONES: ZoneDef[] = [
     water: ['#3CC3DA', '#173A86'],
     ground: ['#F2D49B', '#6B6F9E'],
     darkness: [30, 280],
+    dimCaves: true,
     items: 35,
     trash: 8,
     trashAward: 'Squeaky Clean',
@@ -268,6 +273,7 @@ export const ZONES: ZoneDef[] = [
     wrecks: [{ x: 4400, kind: 'sloop' }],
     caves: [{
       name: 'Echo Caverns',
+      dripstone: true,
       stones: 40,
       starfish: 20,
       x0: 5000,
@@ -292,6 +298,7 @@ export const ZONES: ZoneDef[] = [
       ],
     }, {
       name: 'Tidewater Grotto',
+      dripstone: true,
       stones: 28,
       starfish: 14,
       x0: 2700,
@@ -307,6 +314,7 @@ export const ZONES: ZoneDef[] = [
       ],
     }, {
       name: 'Sunken Vaults',
+      dripstone: true,
       stones: 34,
       starfish: 17,
       x0: 250,
@@ -325,6 +333,7 @@ export const ZONES: ZoneDef[] = [
       ],
     }, {
       name: 'Drowned Hall',
+      dripstone: true,
       stones: 8,
       starfish: 4,
       x0: 8350,
@@ -352,6 +361,7 @@ export const ZONES: ZoneDef[] = [
     water: ['#35C9B8', '#124A7A'],
     ground: ['#F6C9A8', '#7A6FA0'],
     darkness: [30, 300],
+    dimCaves: true,
     items: 38,
     trash: 10,
     trashAward: 'Reef Keeper',
@@ -455,7 +465,7 @@ export const ZONES: ZoneDef[] = [
     sky: ['#79C6E6', '#E2F7EF'],
     water: ['#2FB3A0', '#0F2F5E'],
     ground: ['#C9B98A', '#4D5578'],
-    darkness: [25, 330],
+    darkness: [30, 400],
     items: 40,
     trash: 12,
     trashAward: 'Kelp Custodian',
@@ -534,7 +544,7 @@ export const ZONES: ZoneDef[] = [
     sky: ['#F49B7A', '#FFE2B8'],
     water: ['#2A86BE', '#081233'],
     ground: ['#9F94B8', '#2A2D4D'],
-    darkness: [20, 380],
+    darkness: [30, 400],
     items: 68,
     trash: 18,
     trashAward: 'Deep Cleaner',
@@ -621,7 +631,7 @@ export const ZONES: ZoneDef[] = [
     sky: ['#9FB8E6', '#E6EEFF'],
     water: ['#3E8FD0', '#0A1E4A'],
     ground: ['#B7C6E0', '#3A4468'],
-    darkness: [20, 360],
+    darkness: [30, 400],
     items: 5,
     lootCap: 890,
     floorLoot: [{ kind: 'diamond', count: 2 }],
@@ -753,7 +763,7 @@ export const ZONES: ZoneDef[] = [
     sky: ['#9FD6F2', '#EAF8FF'],
     water: ['#6FDCEC', '#0C3F86'],
     ground: ['#DCEFF9', '#3E5A8C'],
-    darkness: [25, 420],
+    darkness: [30, 400],
     polar: { bergs: [[6000, 0.35], [7100, 0.5], [8000, 0.7], [26800, 1], [28000, 1.1], [31000, 0.8], [34500, 1.2]], iceFrom: 5700, giant: { x: 9000, half: 340 }, shelf: { x0: 11000, x1: 24500, height: 624 }, shipZoom: { at: 10350, zoom: 0.5 }, peaks: 26200, ridges: [10000, 14000], vessel: { x: 25900 } },
     items: 85,
     floorLoot: [

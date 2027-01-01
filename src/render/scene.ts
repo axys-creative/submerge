@@ -17,14 +17,14 @@ import { noseTip, propWake, SHIP_PROP_WAKE } from '../art/sub';
 import { drawSharkTankBack, drawSharkTankFront } from '../art/hammerhead';
 import { drawBoostSwirl } from '../art/swirl';
 import { ULYSSES_SCALE } from '../art/ulysses';
-import { TRITON_DOME } from '../art/triton';
+import { drawTritonLamps, TRITON_HULL_LIGHTS } from '../art/triton';
 import { drawVessel, drawIceChunk, drawVesselCrust } from '../art/vessel';
 import { drawClawArm, drawClawHead, drawHook } from '../art/claw';
 import { drawPalm } from '../art/palms';
 import { drawShip, setShipLight, drawIsland, dockPoles, drawCloud, cloudShape, drawBuoyLabel, BUOY_LABEL_Y, drawPortal, drawPortalStone, drawWreck, drawDeco, drawFormation, CRANE_TIP, SHIP_LAMPS } from '../art/scenery';
 import { drawRig, drawRigGlow, RIG_LAMPS, RIG_REACH, RIG_RISER } from '../art/rig';
 import { drawBuoy, drawBuoyLamp } from '../art/buoy';
-import { creatureRadius, BACKGROUND_KINDS, CREATURE_EXTENT, anglerRelSize } from '../data/creatures';
+import { creatureRadius, BACKGROUND_KINDS, CREATURE_EXTENT, anglerRelSize, moonJellyScale } from '../data/creatures';
 import { drawCreature, drawSquidPiece, drawChew, drawLureBulb, anglerLure, viperfishLure, lureGlow, leviathanGlows, drawLeviathanGlows } from '../art/creatures';
 import { drawItem, drawSparkle, drawStink } from '../art/items';
 import { drawRainFall, drawRainRipples, drawSnowFall } from './weather';
@@ -33,8 +33,9 @@ import { waveY, swellY, chopAt, setSea, mixColor, lerp, clamp, wrapBubble } from
 import { BACK_LAYERS, type AirPocket, type Creature, type World } from '../game/world';
 import { daylight, moonPhase } from './daylight';
 import { drawStars, drawShootingStar, drawAirplane, drawMoon, MOON_RADIUS } from './nightSky';
-import { lightCover, type Light } from './lighting';
+import { lightCover, type Light, type CaveShade } from './lighting';
 import { FrontLayer } from './frontLayer';
+import { drawInkStains, INK_STAIN_FADE } from './inkStains';
 import { drawSquidGrip } from '../art/squidGrip';
 import { caveOutline } from '../game/caveShape';
 
@@ -1038,7 +1039,7 @@ export function renderScene(g: Game) {
     ctx.scale(h.facing, 1);
     ctx.rotate(h.tilt);
     drawSub(ctx, h.up, t, 0, false, false, 0, { candles: 0, scrubbers: false, electrolysis: false }, h.facing, h.skin);
-    drawGlassCracks(ctx, 1, h.skin);
+    if (h.skin !== 'hammerhead') drawGlassCracks(ctx, 1, h.skin);
     ctx.restore();
   }
   for (const d of world.scraps) {
@@ -1068,7 +1069,7 @@ export function renderScene(g: Game) {
     if (held) drawCreature(ctx, held, 'arms');
     if (c.kind === 'angler') {
       const l = anglerLure(c);
-      drawLureBulb(ctx, l.x, l.y, lureGlow(c));
+      drawLureBulb(ctx, l.x, l.y, lureGlow(c), anglerRelSize(c.tint));
     }
   }
 
@@ -1300,6 +1301,7 @@ export function renderScene(g: Game) {
       g.wet.render(ctx, g.save.skin, `${g.up.plating}${g.up.cargo}`, water, paintSub);
     }
     else paintSub(ctx);
+    if (g.inked > 0 && !im) drawInkStains(ctx, paintSub, g.subReach.half, 0.85 * Math.min(1, g.inked / INK_STAIN_FADE));
     setLampAim();
     if (g.crack !== null) drawGlassCracks(ctx, Math.min(1, g.crack / CRACK_TIME), g.save.skin);
     ctx.restore();
@@ -1573,10 +1575,10 @@ export function renderScene(g: Game) {
         a: 0.6 * cockpitPower * alive,
         sub: true,
       });
-    } else if (g.save.skin !== 'oceangate' && g.save.skin !== 'hammerhead') {
+    } else if (g.save.skin !== 'oceangate' && g.save.skin !== 'hammerhead' && g.save.skin !== 'triton') {
       const cos = Math.cos(s.tilt);
       const sin = Math.sin(s.tilt);
-      const eye = g.save.skin === 'ulysses' ? ULYSSES_DOME : g.save.skin === 'triton' ? TRITON_DOME : COCKPIT;
+      const eye = g.save.skin === 'ulysses' ? ULYSSES_DOME : COCKPIT;
       lights.push({
         x: s.x + s.facing * (eye.x * cos - eye.y * sin) * pieceScale('glass', crush),
         y: subY + (eye.x * sin + eye.y * cos) * pieceScale('glass', crush),
@@ -1594,6 +1596,12 @@ export function renderScene(g: Game) {
         });
       }
     }
+  }
+  const hullLights = g.lampLevel * cockpitPower * alive;
+  if (diving && g.save.skin === 'triton') {
+    const cos = Math.cos(s.tilt);
+    const sin = Math.sin(s.tilt);
+    for (const p of TRITON_HULL_LIGHTS) lights.push({ x: s.x + s.facing * (p.x * cos - p.y * sin), y: subY + (p.x * sin + p.y * cos), r: 34, a: 0.8 * hullLights, sub: true });
   }
   const lc = Math.cos(lean);
   const ls = Math.sin(lean);
@@ -1629,11 +1637,11 @@ export function renderScene(g: Game) {
       if (glow > 0) lights.push({ x: l.x, y: l.y, r: 22 * anglerRelSize(c.tint) * (0.4 + 0.6 * glow), a: glow });
     } else if (c.kind === 'viperfish') {
       const glow = lureGlow(c);
-      if (glow > 0) lights.push({ x: c.x, y: c.y, r: 40 * (0.4 + 0.6 * glow), a: 0.6 * glow }, { ...viperfishLure(c), r: 18, a: 0.8 * glow });
+      if (glow > 0) lights.push({ x: c.x, y: c.y, r: 30 * (0.4 + 0.6 * glow), a: 0.6 * glow }, { ...viperfishLure(c), r: 14, a: 0.8 * glow });
     } else if (c.kind === 'jelly') {
       lights.push({ x: c.x, y: c.y, r: 50 });
     } else if (c.kind === 'moonjelly') {
-      lights.push({ x: c.x, y: c.y, r: 90 });
+      lights.push({ x: c.x, y: c.y, r: 100 * moonJellyScale(c.tint) });
     } else if (c.kind === 'leviathan') {
       for (const gl of leviathanGlows(c)) {
         if (!inView(gl.x)) continue;
@@ -1668,7 +1676,16 @@ export function renderScene(g: Game) {
   if (covering.length) crabCover.capture(ctx, covering.map((c) => ({ x: c.x, y: c.y + g.surfaceBob, r: CREATURE_EXTENT[c.kind] })));
   const dark = bottom > lerp(startPx, 0, night) && !g.debugFast;
   const darkness = [{ k, ox, oy, left, top, w: W, h: H }, startPx, deepPx] as const;
-  const darkStyle = [night, space ? '22,2,5' : '3,7,24', g.isShark ? 1 - lerp(SHARK_MIN_LIGHT, SHARK_DEEP_LIGHT, g.sharkVision) : 1] as const;
+  let caveShade: CaveShade | undefined;
+  if (def.dimCaves) {
+    const ground = new Path2D();
+    ground.moveTo(left - 30, bottom + 30);
+    for (let x = Math.floor((left - 30) / 12) * 12; x <= right + 30; x += 12) ground.lineTo(x, world.floorAt(x));
+    ground.lineTo(right + 30, bottom + 30);
+    ground.closePath();
+    caveShade = { ground, outline: caveOutline(world.caveShapes.filter((c) => c.right > left && c.left < right)) };
+  }
+  const darkStyle = [night, space ? '22,2,5' : '3,7,24', g.isShark ? 1 - lerp(SHARK_MIN_LIGHT, SHARK_DEEP_LIGHT, g.sharkVision) : 1, caveShade] as const;
   if (dark) g.lighting.render(ctx, ...darkness, lights, ...darkStyle);
   if (lamp && spot) {
     ctx.save();
@@ -1731,6 +1748,7 @@ export function renderScene(g: Game) {
     crumplePiece(ctx, 'hull', crush);
     if (g.save.skin !== 'oceangate' && g.save.skin !== 'sm13' && g.save.skin !== 'triton' && g.save.skin !== 'ulysses' && g.save.skin !== 'challenger' && g.save.skin !== 'hammerhead') runningLights(ctx, t, g.warning, sternStretch(g.up.cargo), isStockSub(g.save.skin));
     if (g.save.skin === 'ulysses') drawUlyssesLamps(ctx, g.lampLevel);
+    if (g.save.skin === 'triton') drawTritonLamps(ctx, hullLights);
     ctx.restore();
     if (isStockSub(g.save.skin) || g.save.skin === 'capsule') {
       ctx.save();
@@ -1985,25 +2003,7 @@ export function renderScene(g: Game) {
     const x = Math.min(cw - 56 * u, Math.max(56 * u, s.x * k + ox + dir * 130 * u));
     const y = Math.min(ch - 60 * u, Math.max(60 * u, s.y * k + oy));
     const nudge = Math.sin(t * 4) * 5 * u * dir;
-    ctx.save();
-    ctx.translate(x + nudge, y);
-    ctx.scale(dir * u, u);
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = 6;
-    ctx.strokeStyle = 'rgba(20,36,90,0.9)';
-    ctx.fillStyle = '#FFD34D';
-    ctx.beginPath();
-    ctx.moveTo(-14, -12);
-    ctx.lineTo(4, -12);
-    ctx.lineTo(4, -22);
-    ctx.lineTo(24, 0);
-    ctx.lineTo(4, 22);
-    ctx.lineTo(4, 12);
-    ctx.lineTo(-14, 12);
-    ctx.closePath();
-    ctx.stroke();
-    ctx.fill();
-    ctx.restore();
+    drawPointer(ctx, x + nudge, y, dir > 0 ? 0 : Math.PI, u);
     ctx.font = `700 ${14 * u}px Fredoka, Nunito, sans-serif`;
     ctx.textAlign = 'center';
     ctx.lineWidth = 4 * u;
@@ -2022,6 +2022,7 @@ export function renderScene(g: Game) {
     }
     ctx.textAlign = 'left';
   }
+  if (diving && (g.needsAir || g.sharkTooDeep)) drawSurfaceHint(ctx, g, k, ox, oy, view.ui * view.dpr);
   drawArrivalHint(g, k, ox, oy);
   if (g.speech.length && !g.intro && (diving || g.mode === 'docked')) {
     const u = view.ui * view.dpr;
@@ -2325,6 +2326,43 @@ function keyWidth(ctx: CanvasRenderingContext2D, k: string, u: number) {
 
 function richWidth(ctx: CanvasRenderingContext2D, text: string, u: number) {
   return richParts(text).reduce((n, p) => n + (p.key !== undefined ? keyWidth(ctx, p.key, u) : ctx.measureText(p.text).width), 0);
+}
+
+function drawPointer(ctx: CanvasRenderingContext2D, x: number, y: number, angle: number, u: number) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ctx.scale(u, u);
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = 'rgba(20,36,90,0.9)';
+  ctx.fillStyle = '#FFD34D';
+  ctx.beginPath();
+  ctx.moveTo(-14, -12);
+  ctx.lineTo(4, -12);
+  ctx.lineTo(4, -22);
+  ctx.lineTo(24, 0);
+  ctx.lineTo(4, 22);
+  ctx.lineTo(4, 12);
+  ctx.lineTo(-14, 12);
+  ctx.closePath();
+  ctx.stroke();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawSurfaceHint(ctx: CanvasRenderingContext2D, g: Game, k: number, ox: number, oy: number, u: number) {
+  const x = g.sub.x * k + ox;
+  const y = Math.max(40 * u, (g.sub.y - 40) * k + oy - 50 * u);
+  drawPointer(ctx, x, y + Math.sin(g.t * 4) * 5 * u, -Math.PI / 2, u);
+  ctx.font = `700 ${14 * u}px Fredoka, Nunito, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.lineWidth = 4 * u;
+  ctx.strokeStyle = 'rgba(20,36,90,0.9)';
+  ctx.fillStyle = '#FFFFFF';
+  ctx.strokeText('Surface', x, y + 34 * u);
+  ctx.fillText('Surface', x, y + 34 * u);
+  ctx.textAlign = 'left';
 }
 
 /** Draws text centered at (cx, cy), with `{K}` markers as keyboard keys that press in turn like the HUD's crank keys. */

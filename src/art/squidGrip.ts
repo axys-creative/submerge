@@ -10,6 +10,8 @@ interface Arm {
   at: number;
   curl: 1 | -1;
   long?: boolean;
+  /** Hooks around the front of the sub instead of crossing it. */
+  nose?: boolean;
 }
 
 /** Arms passing behind the sub, peeking out past its edges. */
@@ -19,7 +21,6 @@ const BACK: Arm[] = [
   { lane: -0.1, at: -0.6, curl: 1 },
   { lane: 0.5, at: 0.22, curl: 1 },
   { lane: 0.8, at: 0.7, curl: 1 },
-  { lane: 1, at: 1.12, curl: 1, long: true },
 ];
 /** Arms across the hull, kept clear of the nose glass. */
 const FRONT: Arm[] = [
@@ -27,6 +28,7 @@ const FRONT: Arm[] = [
   { lane: -0.3, at: -0.4, curl: 1 },
   { lane: 0.3, at: 0.02, curl: -1 },
   { lane: 0.85, at: 0.4, curl: 1 },
+  { lane: 1, at: 0.9, curl: 1, nose: true },
 ];
 
 const SEGMENTS = 18;
@@ -51,12 +53,14 @@ function curve(arm: Arm, i: number, grip: Grip, host: Host, wrap: number): Point
   const u = arm.at * host.half;
   const squeeze = Math.sin(t * 4 + i * 1.3) * 3;
   const slant = arm.curl * host.half * 0.22;
-  const wrapped: Point[] = [
-    root,
-    [u - slant, near + lie * 14],
-    [u + slant + squeeze, far - lie * (22 + squeeze)],
-    [u + slant - arm.curl * 24, far + lie * 2],
-  ];
+  const wrapped: Point[] = arm.nose
+    ? [root, [u, near + lie * 12], [u + host.half * 0.22 + squeeze, far * 0.9], [u - host.half * 0.18, far * 0.7]]
+    : [
+        root,
+        [u - slant, near + lie * 14],
+        [u + slant + squeeze, far - lie * (22 + squeeze)],
+        [u + slant - arm.curl * 24, far + lie * 2],
+      ];
   const length = (arm.long ? 150 : 80) * scale;
   return wrapped.map(([x, y], k) => {
     const d = (length * k) / 3;

@@ -1,10 +1,10 @@
 import { COLOSSAL_SCALE, GIANT_SCALE } from '../data/creatures';
 import { clamp, damp, lerp, rand } from '../util';
-import type { Host } from './clingers';
+import { MIN_PACE, type Host } from './clingers';
 import type { Creature } from './world';
 
-/** Share of the sub's speed each squid takes while wrapped around it. */
-const DRAG = { giant: 0.35, colossal: 0.45 };
+/** px/s a wrapped squid drags the sub down. */
+export const SQUID_SINK = 45;
 /** Seconds a squid holds on: a range in Classic, a flat time in Casual and Kid. */
 const HOLD_TIME: [number, number] = [5, 10];
 const GENTLE_HOLD_TIME = 3;
@@ -13,7 +13,6 @@ export const WRAP_TIME = 0.8;
 export const UNWRAP_TIME = 0.6;
 /** Seconds a squid that has let go waits before lunging again. */
 const SPENT_TIME = 8;
-const JET_SPEED = 230;
 /** Depth and floor clearance in px under which the squid moves to the sub's other side. */
 const ROOM = 170;
 
@@ -47,7 +46,7 @@ export class SquidGrip {
 
   /** The share of its speed the sub keeps. */
   get pace() {
-    return this.held ? 1 - DRAG[this.held.c.kind] : 1;
+    return this.held ? MIN_PACE : 1;
   }
 
   grab(c: Grip['c'], host: Host, gentle: boolean) {
@@ -111,8 +110,6 @@ export class SquidGrip {
     const c = this.held?.c;
     if (!c) return null;
     this.held = null;
-    c.vx = Math.cos(c.angle) * JET_SPEED;
-    c.vy = Math.sin(c.angle) * JET_SPEED;
     c.state = 'rest';
     c.timer = SPENT_TIME;
     return c;

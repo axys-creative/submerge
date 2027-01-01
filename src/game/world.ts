@@ -48,6 +48,7 @@ function foundItem(kind: ItemKind): string[] {
     }
     return lines;
   }
+  if (kind === 'beak') return ['Dropped, rarely, when a sperm whale eats a giant or colossal squid'];
   const allowed = (n: number, cave: boolean) => {
     const where = d.where?.[n - 1] ?? 'both';
     return where === 'both' || where === (cave ? 'cave' : 'floor');
@@ -121,6 +122,8 @@ export interface Salvage {
 const TRASH_SPACING = 140;
 const FLOATING_TRASH: ItemKind[] = ['bottle', 'boot', 'can', 'jug', 'canister'];
 const TRASH_SINK_SPEED = 6;
+const BEAK_SINK_SPEED = 60;
+const BEAK_FLOOR_LIFE = 120 * 60;
 const TRASH_SPIN = (Math.PI * 2) / 60;
 const WRECK_TRASH_SPACING = 70;
 const FREIGHTER_TRASH = 9;
@@ -192,8 +195,12 @@ export interface ItemInst {
   trash?: number;
   /** Which of the zone's loot slots this is; once taken it never comes back. */
   cave?: number;
-  /** Junk drifting down through open water until it lands on the floor. */
+  /** Drifting down through open water until it lands on the floor. */
   sinking?: boolean;
+  /** A beak dropped in a whale's kill, which doesn't stay on the floor for good. */
+  shed?: boolean;
+  /** Seconds a dropped beak has lain on the floor. */
+  lain?: number;
   /** How far floating junk has turned, in radians; it stops turning once it touches the floor. */
   spin?: number;
   /** Junk that never lands: it wanders around this spot, up to ax and ay px away, at this speed. */
@@ -307,7 +314,7 @@ export interface Creature {
   /** A reef fish's place in its school, which patrols `range` px either side of `x`; `dx` is this fish's offset in it. */
   school?: { x: number; dx: number; range: number; rate: number; p: number; t: number };
   /** A squid's swim and hover cycle: seconds left in this part, and while swimming its course and how fast that course curves. */
-  roam?: { t: number; swim: boolean; course: number; bend: number };
+  roam?: { t: number; swim: boolean; course: number; bend: number; dart?: number };
   /** A crab's slope tilt or a viperfish's pitch, how far the ground under each of its 8 feet drops (image px), its leg cycle, how much it is walking and how alarmed it is. */
   tilt?: number;
   feet?: number[];
@@ -1006,29 +1013,45 @@ export class World {
   }
 
   private buildFormations() {
+    const dripstone = new Set((this.def.caves ?? []).flatMap((c) => (c.dripstone ? c.passages : [])));
+    const listed = (this.def.caves ?? []).flatMap((c) => c.passages);
     this.passages.forEach((p, i) => {
-      if (!p.formations || p.pts.length !== 1) return;
+      const room = p.pts.length === 1;
+      const auto = dripstone.has(listed[i]);
+      if (!auto && (!p.formations || !room)) return;
       const g = mulberry32(this.index * 9173 + i * 131 + 5);
-      const [cx, cm] = p.pts[0];
-      const cy = cm * PX_PER_M;
-      p.formations.forEach((count, k) => {
-        const up = k === 1;
+      const pts = p.pts.map(([x, m]) => [x, m * PX_PER_M] as [number, number]);
+      // Only near-level stretches of a tunnel have a floor and ceiling to grow from.
+      const level = pts.slice(1).map((b, k) => [pts[k], b]).filter(([a, b]) => Math.abs(b[1] - a[1]) < Math.abs(b[0] - a[0]) * 0.5);
+      const run = level.reduce((sum, [a, b]) => sum + Math.abs(b[0] - a[0]), 0);
+      const each = room ? Math.round(p.r / 110) : Math.round(run / 260);
+      const k = Math.min(1, p.r / 190);
+      const spot = (): [number, number] => {
+        if (room) return [pts[0][0] + rand(g, -0.8, 0.8) * p.r, pts[0][1]];
+        let d = g() * run;
+        const [a, b] = level.find(([a, b]) => (d -= Math.abs(b[0] - a[0])) <= 0) ?? level[level.length - 1];
+        const u = g();
+        return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
+      };
+      (p.formations ?? [each, each]).forEach((count, side) => {
+        const up = side === 1;
         const dir = up ? 1 : -1;
         for (let n = 0; n < count; n++) {
           for (let tries = 0; tries < 20; tries++) {
-            const x = cx + rand(g, -0.8, 0.8) * p.r;
-            if (this.caveSolid(x, cy) || this.formations.some((f) => f.up === up && Math.abs(f.x - x) < 90)) continue;
-            let y = cy;
-            while (Math.abs(y - cy) < p.r * 1.3 && !this.caveSolid(x, y + dir * 4)) y += dir * 4;
-            if (!this.caveSolid(x, y + dir * 4)) continue;
-            const w = rand(g, 16, 28);
-            const flat = (dx: number) => {
+            const [x, cy] = spot();
+            if (this.caveSolid(x, cy)) continue;
+            const wall = (at: number) => {
               let sy = cy;
-              while (Math.abs(sy - cy) < p.r * 1.3 && !this.caveSolid(x + dx, sy + dir * 4)) sy += dir * 4;
-              return this.caveSolid(x + dx, sy + dir * 4) ? sy : Infinity;
+              while (Math.abs(sy - cy) < p.r * 1.3 && !this.caveSolid(at, sy + dir * 4)) sy += dir * 4;
+              return this.caveSolid(at, sy + dir * 4) ? sy : Infinity;
             };
-            if (Math.abs(flat(-w) - y) > 14 || Math.abs(flat(w) - y) > 14) continue;
-            this.formations.push({ x, y, len: rand(g, 40, 100), w, lean: rand(g, -8, 8), up });
+            const y = wall(x);
+            if (y === Infinity || this.formations.some((f) => f.up === up && Math.abs(f.x - x) < 90 && Math.abs(f.y - y) < 150)) continue;
+            const w = rand(g, 16, 28) * (0.5 + 0.5 * k);
+            if (Math.abs(wall(x - w) - y) > 14 || Math.abs(wall(x + w) - y) > 14) continue;
+            // An air pocket opens the rock here in Casual, which would leave the base hanging.
+            if (this.pocketBlobs.some((b) => Math.hypot(x - b.x, y - b.y) < b.r + w)) continue;
+            this.formations.push({ x, y, len: rand(g, 40, 100) * k, w, lean: rand(g, -8, 8) * k, up });
             break;
           }
         }
@@ -1484,10 +1507,36 @@ export class World {
     }
   }
 
+  dropBeak(x: number, y: number) {
+    this.items.push({ kind: 'beak', x, y, alive: true, phase: Math.random() * 6, wreck: -1, sinking: true, shed: true });
+  }
+
+  /** Sinks dropped beaks and removes those long on the floor, once off screen. */
+  tickBeaks(dt: number) {
+    const s = this.sight;
+    for (let i = this.items.length - 1; i >= 0; i--) {
+      const it = this.items[i];
+      if (!it.shed) continue;
+      if (it.sinking) {
+        it.spin = (it.spin ?? it.phase) + TRASH_SPIN * dt;
+        const rest = restY(it.kind, this.floorAt(it.x));
+        it.y = Math.min(rest, it.y + BEAK_SINK_SPEED * dt);
+        if (it.y >= rest) it.sinking = false;
+        continue;
+      }
+      it.lain = (it.lain ?? 0) + dt;
+      const seen = Math.abs(it.x - s.x) < s.hw && Math.abs(it.y - s.y) < s.hh;
+      if (!it.alive || (it.lain >= BEAK_FLOOR_LIFE && !seen)) {
+        it.alive = false;
+        this.items.splice(i, 1);
+      }
+    }
+  }
+
   /** Lets floating junk drift down, landing on the floor. */
   sinkTrash(dt: number) {
     for (const it of this.items) {
-      if (!it.sinking || !it.alive) continue;
+      if (!it.sinking || !it.alive || it.shed) continue;
       it.spin = (it.spin ?? it.phase) + TRASH_SPIN * dt;
       const rest = restY(it.kind, this.floorAt(it.x));
       it.y = Math.min(rest, it.y + TRASH_SINK_SPEED * dt);

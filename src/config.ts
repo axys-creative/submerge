@@ -41,12 +41,12 @@ export const MAX_FPS = 60;
 export const MAX_CANVAS_PIXELS = 2_800_000;
 /** Depth in meters below which the spotlight and the sonar switch on, by day and at night (or on a moon). A few meters of slack stop them flickering at the edge. */
 export const LAMP_ON_DEPTH_DAY = 50;
-export const LAMP_ON_DEPTH_NIGHT = 15;
-export const SONAR_ON_DEPTH_DAY = 75;
-export const SONAR_ON_DEPTH_NIGHT = 50;
+export const LAMP_ON_DEPTH_NIGHT = 25;
+export const SONAR_ON_DEPTH_DAY = 100;
+export const SONAR_ON_DEPTH_NIGHT = 100;
 /** By day in open water, outside the caves, they switch on deeper. */
-export const LAMP_ON_DEPTH_OPEN = 100;
-export const SONAR_ON_DEPTH_OPEN = 150;
+export const LAMP_ON_DEPTH_OPEN = 150;
+export const SONAR_ON_DEPTH_OPEN = 250;
 export const SWITCH_SLACK = 7;
 
 /** How far around the sub (or ship) the minimap is revealed, in px. */

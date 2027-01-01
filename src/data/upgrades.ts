@@ -110,9 +110,9 @@ export const STATS = {
   /** World px the ship's downward ping travels, per sonar level. */
   shipPingReach: [0, 150, 230, 320],
   /** Dive camera zoom while the sonar is on, per sonar level; smaller shows more. */
-  sonarZoom: [1, 0.76, 0.64, 0.55],
+  sonarZoom: [1, 0.741, 0.625, 0.541],
   /** Dive camera zoom while the spotlight is lit, per lamp level; the sonar's zoom wins when it reaches further. */
-  lampZoom: [1, 0.94, 0.9, 0.86],
+  lampZoom: [1, 0.87, 0.8, 0.667],
   /** How far back toward normal zoom the camera comes inside a cave with the sonar on. */
   caveZoomPull: 0.2,
   /** Seconds between sonar pings (also the ping sound). */

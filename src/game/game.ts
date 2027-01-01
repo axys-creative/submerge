@@ -6,7 +6,7 @@ import { kelpHeight } from "../art/scenery";
 import { Input } from "./input";
 import { World, FLOOR_SLOT, CHEST_SLOT, MAX_SLOPE, CLIMB_PROBE, climbPace, type Creature, type ItemInst } from "./world";
 import { updateWreckFx } from "./wreckfx";
-import { updateCreature } from "./creatures";
+import { startDart, updateCreature } from "./creatures";
 import { tickReplacements } from "./hunting";
 import { clearShip } from "./surfacing";
 import { DAY_SECONDS, NOON, START_DAY, daylight } from "../render/daylight";
@@ -19,10 +19,11 @@ import { ULYSSES_REACH, ULYSSES_TAIL, ULYSSES_WEIGHTS } from "../art/ulysses";
 import { weightMounts, WEIGHT_Y, GATE_THRUSTER_BUBBLES, ELECTROLYSIS_VENT, challengerBase, challengerWeights } from "../art/sub";
 import { ITEMS, ITEM_KINDS, REGROW_KINDS, type ItemKind } from "../data/items";
 import { ZONES, VESSEL_ICE, type WreckKind } from "../data/zones";
-import { SKINS, SHARK_DEPTH_RATING, CAPSULE_DEATHS, RED_CRABS, ULYSSES_ZONE, ULYSSES_UNLOCKABLE, ULYSSES_DIVE_ZOOM, ULYSSES_DEPTH_RATING, CHALLENGER_DEPTH_RATING, type SkinId } from "../data/skins";
+import { archivedOn, SKINS, SHARK_DEPTH_RATING, SHARK_CARGO, CAPSULE_DEATHS, RED_CRABS, ULYSSES_ZONE, ULYSSES_UNLOCKABLE, ULYSSES_DIVE_ZOOM, ULYSSES_DEPTH_RATING, CHALLENGER_DEPTH_RATING, type SkinId } from "../data/skins";
 import { CREATURES, CREATURE_EXTENT, ORCA_TILT, creatureRadius, isReefFish, sonarDot, whalePitch, type CreatureKind, type SonarDot } from "../data/creatures";
+import { INK_STAIN_FADE } from "../render/inkStains";
 import { Clingers, MIN_PACE, type Host } from "./clingers";
-import { canGrip, SquidGrip, type Grip } from "./squidGrip";
+import { canGrip, SquidGrip, SQUID_SINK, type Grip } from "./squidGrip";
 import { BESTIARY } from "../data/bestiary";
 import { SHARK_REST_Y } from "../art/hammerhead";
 import { leviathanSpine } from "../data/leviathan";
@@ -395,6 +396,9 @@ const WELCOMES = [
 
 /** Seconds between hull creaks while a squid is wrapped around the sub. */
 const SQUID_CREAK_GAP = 4;
+/** Seconds the sub stays inked after a squid lets go, fading over the last few, and the gap between puffs it trails while moving. */
+const INK_STAIN_TIME = 8;
+const INK_DRIP_GAP = 0.07;
 /** Seconds between the two danger beeps. */
 const BEEP_GAP = 0.1;
 /** How far past the screen edge the sonar warns of danger and trash. */
@@ -441,6 +445,7 @@ export class Game {
   /** Crabs holding on to the sub or sinking off it. */
   readonly clingers = new Clingers();
   readonly squidGrip = new SquidGrip();
+  inked = 0;
   /** 0 for the light HUD theme, 1 for dark: night, or deep water by day. Eases between the two. */
   uiDark = 0;
   private pinged = new Set<object>();
@@ -831,10 +836,14 @@ export class Game {
     return STATS.battery[this.up.battery];
   }
   get cargoCap() {
-    return STATS.cargo[this.up.cargo];
+    return this.isShark ? SHARK_CARGO : STATS.cargo[this.up.cargo];
   }
   get maxHull() {
     return STATS.maxHull[this.up.hull];
+  }
+  /** The hammerhead warns of depth with its heart and the Surface arrow, not the horn or hull creaks. */
+  get sharkTooDeep() {
+    return this.isShark && !this.kid && !this.deathReason && this.depthM > this.depthRating;
   }
   get depthM() {
     return this.mode === "diving" ? Math.max(0, this.sub.y / PX_PER_M) : 0;
@@ -1459,7 +1468,7 @@ export class Game {
     const out = this.mode === "diving" && this.lampOn && this.up.light > 0 ? 1 : 0;
     this.boomOut += clamp(out - this.boomOut, -BOOM_SPEED * dt, BOOM_SPEED * dt);
     const shark = this.save.skin === "hammerhead";
-    this.sharkPhase += dt * (1 + SHARK_BOOST_TAIL * this.subBoost);
+    if (!this.deathReason) this.sharkPhase += dt * (1 + SHARK_BOOST_TAIL * this.subBoost);
     const hatchTo = shark && this.mode === "diving" ? 1 : 0;
     this.hatch += clamp(hatchTo - this.hatch, -HATCH_SPEED * dt, HATCH_SPEED * dt);
     if (shark && this.mode === "diving") this.hoist = Math.max(0, this.hoist - dt / HOIST_LOWER_TIME);
@@ -1618,7 +1627,7 @@ export class Game {
     this.audio.setHeartbeat(
       this.mode === "diving" &&
         !this.paused &&
-        (this.holdingBreath || this.monster.stage === "chase"),
+        (this.holdingBreath || this.sharkTooDeep || this.monster.stage === "chase"),
     );
     this.audio.tick(dt, this.warning && !this.paused);
     this.audio.setBatteryBeep(this.mode === "diving" && !this.paused && this.batteryBeep);
@@ -1729,7 +1738,7 @@ export class Game {
       else if (e.kind === "bite") this.audio.play("bite", reach * reach, pan, WHALE_BITE_RATE);
       else if (e.kind === "ink") {
         for (let i = 0, n = Math.round(6 * e.size); i < n; i++) {
-          const life = 2.5 + Math.random() * 2;
+          const life = 5 + Math.random() * 4;
           const a = Math.random() * Math.PI * 2;
           const v = 20 + Math.random() * 60 * e.size;
           this.dust.push({ x: e.x, y: e.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: 10 + Math.random() * 14 * Math.sqrt(e.size), life, max: life, ink: true });
@@ -2100,6 +2109,7 @@ export class Game {
     this.airLow = false;
     this.clingers.release(this.crabHost);
     this.releaseSquid();
+    this.inked = 0;
     this.mode = "docked";
     this.radioCall = false;
     this.hoist = 0;
@@ -2217,7 +2227,7 @@ export class Game {
     if (this.depthHeld && (s.battery <= 0 || airborne)) this.releaseDepth();
     else if (inp.pressed("hold")) {
       if (this.depthHeld) this.releaseDepth();
-      else if (!this.atSurface && !airborne && s.battery > 0) {
+      else if (!this.atSurface && !airborne && s.battery > 0 && !this.squidGrip.held) {
         this.depthHeld = true;
         this.holdY = s.y;
         this.holdRate = 6;
@@ -2301,6 +2311,7 @@ export class Game {
     s.x = clamp(s.x + s.vx * dt, 60, this.world.subEast + SHORE_SLIDE);
     if (this.world.def.land && s.x > this.world.subEast) s.vx = Math.min(s.vx, -SHORE_SLIDE_SPEED - (s.x - this.world.subEast) * 6);
     s.y += s.vy * dt;
+    if (this.squidGrip.held && !this.debugFast) s.y += SQUID_SINK * dt;
     if (s.battery > 0 && moving) {
       s.battery = Math.max(0, s.battery - Math.hypot(s.x - px, s.y - py) * STATS.driveDrain[this.propellerLevel]);
     }
@@ -2383,7 +2394,7 @@ export class Game {
     const bubbleFade = 1 - clamp(Math.max(this.bubbleTime / 10, this.bubbleDist / (200 * PX_PER_M)), 0, 1);
     if (moving && s.battery > 0 && Math.random() < dt * 14 * bubbleFade) this.emitPropBubbles(1, 8);
     else if (this.depthHeld && Math.random() < dt * 1.2 * bubbleFade) this.emitPropBubbles(1, 8);
-    const swirlTarget = moving && s.battery > 0 && !airborne ? 0.3 + 0.7 * this.subBoost : 0;
+    const swirlTarget = moving && s.battery > 0 && !airborne && !this.squidGrip.held ? 0.3 + 0.7 * this.subBoost : 0;
     this.subSwirl += (swirlTarget - this.subSwirl) * damp(3, dt);
 
     this.driving = moving && s.battery > 0;
@@ -2442,9 +2453,9 @@ export class Game {
     const depth = s.y / PX_PER_M;
     this.save.stats.deepest = Math.max(this.save.stats.deepest, Math.floor(depth));
     this.warning =
-      (!surfaced && s.oxygen < this.airWarnAt) ||
-      (!this.kid && depth > this.depthRating - 10);
-    this.audio.depthCreaks(this.depthRating - depth);
+      this.needsAir ||
+      (!this.kid && !this.isShark && depth > this.depthRating - 10);
+    if (!this.isShark) this.audio.depthCreaks(this.depthRating - depth);
     this.pinSpeech(
       "rudders",
       s.battery <= 0,
@@ -2516,6 +2527,7 @@ export class Game {
     s.invuln = Math.max(0, s.invuln - dt);
     this.updateRiders(dt);
     this.updateSquidGrip(dt);
+    this.dripInk(dt);
     if (this.isShark && !this.world.def.catalog) this.eatFish();
     for (const c of this.world.creatures) {
       // the catalog zone does no damage, but squid still grab there for testing
@@ -2735,6 +2747,11 @@ export class Game {
 
   /** Returns true when the hit wrecked the sub. */
   /** Shows a speech bubble over the sub. */
+  /** Underwater with air low enough for the warning horn. */
+  get needsAir() {
+    return !this.atSurface && this.sub.oxygen < this.airWarnAt;
+  }
+
   /** Seconds of air left below which the low-air alarm sounds. */
   private get airWarnAt() {
     return Math.min(20, this.maxOxygen * 0.25);
@@ -3126,6 +3143,8 @@ export class Game {
     list.splice(list.indexOf(c), 1);
     if (this.world.def.catalog) this.setFree(c);
     this.squidGrip.grab(c, this.crabHost, this.gentleCrabs);
+    this.depthHeld = this.autoHold = false;
+    this.subSwirl = 0;
     this.noteSeen(c.kind);
     this.stopCruise("Cruise off: grabbed");
     this.audio.hit(0.7);
@@ -3142,12 +3161,28 @@ export class Game {
     if (done) this.tearBumper();
   }
 
+  /** Ink washing off the hull, left in a short trail while the sub moves. */
+  private dripInk(dt: number) {
+    if (this.inked <= 0) return;
+    const before = this.inked;
+    this.inked = Math.max(0, this.inked - dt);
+    const s = this.sub;
+    const speed = Math.hypot(s.vx, s.vy);
+    if (speed < 30 || Math.floor(before / INK_DRIP_GAP) === Math.floor(this.inked / INK_DRIP_GAP)) return;
+    if (Math.random() > this.inked / INK_STAIN_FADE) return;
+    const back = this.subReach.half * 0.6;
+    const life = 1.2 + Math.random();
+    this.dust.push({ x: s.x - (s.vx / speed) * back, y: s.y - (s.vy / speed) * 20 + (Math.random() - 0.5) * 30, vx: s.vx * 0.1, vy: s.vy * 0.1, r: 5 + Math.random() * 6, life, max: life, ink: true });
+  }
+
   /** The squid lets go, taking a bumper with it. */
   private tearBumper() {
     const c = this.releaseSquid()!;
     const s = this.sub;
-    this.world.surfFx.push({ kind: "ink", x: s.x, y: s.y, size: 2 });
+    this.world.surfFx.push({ kind: "ink", x: s.x, y: s.y, size: 9 });
     s.invuln = 2;
+    this.inked = INK_STAIN_TIME;
+    this.startGlitch();
     if (s.hull === 0) return;
     s.hull--;
     this.knockBumper(c.x);
@@ -3161,7 +3196,10 @@ export class Game {
 
   private releaseSquid() {
     const c = this.squidGrip.release();
-    if (c) this.world.creatures.push(c);
+    if (c) {
+      this.world.creatures.push(c);
+      startDart(c, this.world);
+    }
     return c;
   }
 
@@ -3204,7 +3242,7 @@ export class Game {
       this.wreck(c ? c.kind : "pressure");
       return true;
     }
-    this.popup(s.x, s.y - 50, c ? "Ouch!" : "Creeeak!", "#FF8A8E");
+    if (c || !this.isShark) this.popup(s.x, s.y - 50, c ? "Ouch!" : "Creeeak!", "#FF8A8E");
     if (firstShark) {
       this.ui.showSharkTip(this.maxHull);
       return false;
@@ -3317,7 +3355,7 @@ export class Game {
       s.y = py;
       this.sinkSpeed = null;
       this.audio.hit(0.5);
-    } else if (this.depthM > this.depthRating && !this.kid) {
+    } else if (this.depthM > this.depthRating && !this.kid && !this.isShark) {
       this.sinkSpeed = null;
       this.audio.play("implosion", 1, 0, 1.5);
       this.startImplodeGlitch();
@@ -3447,11 +3485,13 @@ export class Game {
     this.clingers.release(this.crabHost);
     this.releaseSquid();
     this.deathReason = reason;
-    if (reason === "pressure") this.audio.play("implosion", 1, 0, 1.5);
+    const implodes = reason === "pressure" && !this.isShark;
+    if (implodes) this.audio.play("implosion", 1, 0, 1.5);
     if (reason === "oxygen") {
       this.audio.play("wheeze");
       this.sinkSpeed = 0;
     }
+    if (reason === "pressure" && this.isShark) this.sinkSpeed = 0;
     const lostValue = this.cargoValue();
     const lostCount = this.cargoCount();
     this.lostCargo = lostCount && !this.kid && reason !== "leviathan" ? { ...this.save.cargo } : null;
@@ -3490,7 +3530,7 @@ export class Game {
       clownfish: "Bonked by a fish!",
       jelly: "Stung!",
       moonjelly: "Stung!",
-      pressure: "Hull crushed!",
+      pressure: this.isShark ? "Too cold, too deep!" : "Hull crushed!",
       oxygen: "Ran out of oxygen!",
     };
     const tips: Record<WreckReason, string> = {
@@ -3529,20 +3569,21 @@ export class Game {
       clownfish: "",
       jelly: "",
       moonjelly: "",
-      pressure: `Your plating is only safe to ${this.depthRating} m. Upgrade it to go deeper.`,
+      pressure: this.isShark
+        ? `Below ${this.depthRating} m the cold and pressure are too much for a hammerhead. Head up when your heart starts pounding.`
+        : `Your plating is only safe to ${this.depthRating} m. Upgrade it to go deeper.`,
       oxygen:
         "A sealed sub has no endless air. Once the oxygen runs out, carbon dioxide (CO₂) builds up to toxic levels and the cabin becomes unbreathable. Head back up to refill your air.",
     };
     const lost = this.kid
       ? lostCount ? "Your haul is safe." : ""
       : lostCount
-      ? `You lost ${lostCount} ${lostCount === 1 ? "item" : "items"} worth ${money(lostValue)}.${reason === "leviathan" ? "" : " You can salvage them from the wreck."}`
+      ? `You lost ${lostCount} ${lostCount === 1 ? "item" : "items"} worth ${money(lostValue)}.${reason === "leviathan" ? "" : ` You can salvage them from ${reason === "pressure" && this.isShark ? "where you sank" : "the wreck"}.`}`
       : "Luckily your hold was empty.";
     this.save.stats.deaths++;
     this.persist();
     const unlocked: SkinId[] = [];
-    // HIDDEN: OceanGate unlock
-    // if (reason === "pressure" && this.unlockSkin("oceangate")) unlocked.push("oceangate");
+    if (implodes && archivedOn() && this.unlockSkin("oceangate")) unlocked.push("oceangate");
     if (this.save.stats.deaths >= CAPSULE_DEATHS && this.unlockSkin("capsule")) unlocked.push("capsule");
     const show = () => {
       if (reason !== "pressure") this.deathGlitch = DEATH_GLITCH_DELAY;
@@ -3563,12 +3604,12 @@ export class Game {
           : null,
       );
     };
-    if (reason === "pressure") {
+    if (implodes) {
       this.paused = true;
       this.startImplodeGlitch();
       this.implode = { t: 0, x: this.sub.x, y: this.sub.y };
       this.implodeMessage = show;
-    } else if (reason !== "oxygen" && reason !== "leviathan") {
+    } else if (reason !== "oxygen" && reason !== "leviathan" && reason !== "pressure") {
       this.paused = true;
       this.crack = 0;
       this.crackMessage = show;
@@ -3590,7 +3631,8 @@ export class Game {
     if (this.lostCargo) this.save.salvage = { zone: this.save.zone, x: s.x, y, cargo: this.lostCargo };
     this.lostCargo = null;
     if (this.save.salvage) w.placeSalvage(this.save.salvage);
-    if (reason === "pressure" || this.implode || y / PX_PER_M > this.depthRating)
+    const crushed = reason === "pressure" || this.implode || y / PX_PER_M > this.depthRating;
+    if (crushed && !this.isShark)
       w.scatterScraps(at.x, at.y, debrisColors(this.up.plating));
     else w.addHulk({ x: s.x, y, facing: s.facing, tilt: 0.35, up: { ...this.up }, skin: this.save.skin });
   }
@@ -3615,6 +3657,7 @@ export class Game {
   private enterZone(zone: number) {
     this.clingers.clear();
     this.squidGrip.clear();
+    this.inked = 0;
     const kept = (this.save.trash[zone] ??= []);
     const seed = (this.save.lootSeed[zone] ??= (Math.random() * 0x100000000) >>> 0);
     const world = new World(zone, kept, this.save.caveLoot[zone] ?? [], seed, this.save.salvage);

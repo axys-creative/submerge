@@ -47,19 +47,19 @@ export const SHARK_LENGTH = 1.5;
 export const SHARK_SCALE = 0.81;
 /** The hammerhead skin keeps the creatures' old size. */
 export const SKIN_SHARK_SCALE = 0.9;
-/** Great whites come in three sizes, the smallest a quarter bigger than the hammerhead, picked by the same third of the tint as their color. */
-export const GREAT_WHITE_SCALES = [1.25, 1.35, 1.45];
+/** Great whites come in three sizes, picked by the same third of the tint as their color. */
+export const GREAT_WHITE_SCALES = [1.05, 1.15, 1.25];
 export const greatWhiteScale = (tint: number) => GREAT_WHITE_SCALES[Math.floor(tint * 3) % 3];
 const GREAT_WHITE_MAX = GREAT_WHITE_SCALES[GREAT_WHITE_SCALES.length - 1];
 export const HAMMERHEAD_SCALE = 0.9;
-/** Hammerheads come in three sizes, the middle one the usual size, picked by the same third of the tint as other animals' sizes. */
-export const HAMMERHEAD_SIZES = [0.85, 1, 1.15];
+/** Hammerheads come in three sizes, picked by the same third of the tint as other animals' sizes. */
+export const HAMMERHEAD_SIZES = [0.7, 0.85, 1];
 export const hammerheadSize = (tint: number) => HAMMERHEAD_SIZES[Math.floor(tint * 3) % 3];
 /** The bigger the shark, the slower it swims: the smallest third of the tint keeps full speed, the middle is 10% slower and the biggest 20%. */
 export const sharkPace = (tint: number) => 1 - 0.1 * (Math.floor(tint * 3) % 3);
 const HAMMERHEAD_MAX = HAMMERHEAD_SIZES[HAMMERHEAD_SIZES.length - 1];
 /** Sea turtles come in three sizes, picked by the same third of the tint as their color. */
-export const TURTLE_SCALES = [0.75, 0.85, 0.95];
+export const TURTLE_SCALES = [0.55, 0.65, 0.75];
 export const turtleScale = (tint: number) => TURTLE_SCALES[Math.floor(tint * 3) % 3];
 const TURTLE_MAX = TURTLE_SCALES[TURTLE_SCALES.length - 1];
 export const JELLY_SCALE = 0.5;
@@ -119,8 +119,8 @@ export const PENGUIN_STAND_SCALE = 0.85;
 export const LEOPARD_SEAL_SCALE = 0.16;
 /** The silverfish drawing is about 1110 units long, so this makes it about 28 px, smaller than a penguin. */
 export const SILVERFISH_SCALE = 0.025;
-/** Viperfish drawing units to world px, in three sizes: the largest is about 90 px long. */
-const VIPERFISH_SCALES = [0.3, 0.35, 0.4];
+/** Viperfish drawing units to world px, in three sizes: the largest is about 70 px long. */
+const VIPERFISH_SCALES = [0.2, 0.25, 0.3];
 export const viperfishScale = (tint: number) => VIPERFISH_SCALES[Math.floor(tint * 3) % 3];
 const REEF_FISH_SCALES = [0.9, 1, 1.1];
 export const reefFishScale = (tint: number) => REEF_FISH_SCALES[Math.floor(tint * 3) % 3];
@@ -130,22 +130,22 @@ export const isReefFish = (k: CreatureKind) => k === "bluetang" || k === "clownf
 export const isSchoolFish = (k: CreatureKind) => k === "fish" || k === "silverfish" || isReefFish(k);
 /** How much bigger the whale shark is drawn than its 460 px design. */
 export const WHALE_SHARK_SCALE = 1.25;
-/** Barrel jellyfish (`moonjelly`, the old name, kept so saves carry over) come in three sizes, the smallest one and a half times as big as the jellyfish, picked by the same third of the tint. */
-export const MOON_JELLY_SIZES = [1.5, 1.8, 2.1];
+/** Barrel jellyfish (`moonjelly`, the old name, kept so saves carry over) come in three sizes, picked by the same third of the tint. */
+export const MOON_JELLY_SIZES = [0.9, 1.2, 1.5];
 export const moonJellyScale = (tint: number) => JELLY_SCALE * MOON_JELLY_SIZES[Math.floor(tint * 3) % 3];
 const MOON_JELLY_MAX = JELLY_SCALE * MOON_JELLY_SIZES[MOON_JELLY_SIZES.length - 1];
 /** Manta rays come in three sizes, the largest as they were before, picked by the same third of the tint as their color. */
 export const MANTA_SCALES = [0.8, 0.9, 1].map((s) => s * 0.75);
 export const STINGRAY_SCALE = 0.5;
 export const mantaScale = (tint: number) => MANTA_SCALES[Math.floor(tint * 3) % 3];
-/** Anglerfish come in three sizes, the largest as they were before, picked by the same third of the tint as their color. */
-export const ANGLER_SCALES = [0.65, 0.75, 0.85];
+/** Anglerfish come in three sizes, picked by the same third of the tint as their color. */
+export const ANGLER_SCALES = [0.45, 0.55, 0.65];
 const anglerIndex = (tint: number) => Math.floor(tint * 3) % 3;
 /** How much the anglerfish drawing (a 120 px design) is scaled. */
 export const anglerScale = (tint: number) => 0.75 * ANGLER_SCALES[anglerIndex(tint)];
 const ANGLER_MAX = ANGLER_SCALES[ANGLER_SCALES.length - 1];
-/** An anglerfish's size against the largest, 1 for the largest. */
-export const anglerRelSize = (tint: number) => ANGLER_SCALES[anglerIndex(tint)] / ANGLER_MAX;
+/** Sizes the lure bulb and its light, which are drawn apart from the body. */
+export const anglerRelSize = (tint: number) => ANGLER_SCALES[anglerIndex(tint)] / 0.85;
 
 /** How much bigger the sperm whale is drawn and collides than its base 480 px design. */
 export const WHALE_SCALE = 1.5;
@@ -166,6 +166,9 @@ export const FISH_FULL_SPEED = 120;
 
 /** How much the squid is scaled down from its base design. */
 export const SQUID_SCALE = 0.5625;
+/** Squid come in three sizes, picked by thirds of the tint. */
+const SQUID_SIZES = [0.6, 0.8, 1];
+export const squidScale = (tint: number) => SQUID_SCALE * SQUID_SIZES[Math.floor(tint * 3) % 3];
 
 /** How much the bigfin squid is scaled down from its base design. */
 export const BIGFIN_SCALE = 0.5;
@@ -190,7 +193,7 @@ export const CREATURES: Record<CreatureKind, CreatureDef> = {
   fish: { name: "Fish", radius: 10, harmful: false },
   bluetang: { name: "Blue Tang", radius: 8.4, harmful: false },
   clownfish: { name: "Clownfish", radius: 7.2, harmful: false },
-  viperfish: { name: "Viperfish", radius: 12, harmful: true },
+  viperfish: { name: "Viperfish", radius: 9, harmful: true },
   jelly: { name: "Jellyfish", radius: 16 * JELLY_SCALE, harmful: false },
   moonjelly: { name: "Barrel Jellyfish", radius: 18 * MOON_JELLY_MAX, harmful: false },
   shark: { name: "Great White Shark", radius: 30 * SHARK_SCALE * GREAT_WHITE_MAX, harmful: true },
@@ -262,7 +265,7 @@ export const CREATURE_EXTENT: Record<CreatureKind, number> = {
   fish: 36,
   bluetang: 21,
   clownfish: 19,
-  viperfish: 55,
+  viperfish: 41,
   jelly: 70 * JELLY_SCALE,
   moonjelly: 110 * MOON_JELLY_MAX,
   shark: 110 * SHARK_LENGTH * SHARK_SCALE * GREAT_WHITE_MAX,
@@ -330,4 +333,6 @@ export const creatureRadius = (c: { kind: CreatureKind; tint: number }) =>
         ? 62 * mantaScale(c.tint)
         : c.kind === "angler"
           ? 21 * ANGLER_SCALES[anglerIndex(c.tint)]
+          : c.kind === "squid"
+          ? 32 * squidScale(c.tint)
           : CREATURES[c.kind].radius;

@@ -4,7 +4,7 @@ import { rrect, clamp } from '../util';
 import { LAMP_PITCH_FORWARD } from '../config';
 import { drawCameraShark, drawSharkTankBack, drawSharkTankFront, SHARK_EYE, SHARK_LAMP, SHARK_REST_Y, SHARK_SIZE, TANK_HOOK } from './hammerhead';
 import { drawLostSubSkin, LOST_PORTHOLE } from './lostSub';
-import { drawTritonBody, drawTritonDome, TRITON_DOME, TRITON_HOOK, TRITON_LAMP } from './triton';
+import { drawTritonBody, drawTritonDome, TRITON_EYE, TRITON_HOOK, TRITON_LAMP, TRITON_REAR_LAMP } from './triton';
 import { drawChallenger, challengerPoint, challengerLamp, challengerViewport, challengerWeights, challengerBoomTips, CHALLENGER_GLASS, CHALLENGER_RIM, CHALLENGER_HOOK, CHALLENGER_BASE } from './challenger';
 import { clipOutUlyssesFront, drawUlysses, ULYSSES_SCALE, ULYSSES_WEIGHTS, ULYSSES_DOME, ULYSSES_HOOK, ULYSSES_LAMP, ULYSSES_REAR_LAMP, ULYSSES_REACH } from './ulysses';
 import { bumperShape } from './hullOutline';
@@ -69,13 +69,16 @@ export const sternStretch = (cargo: number) => STERN_STRETCH[cargo];
 export const LAMP = { x: 30, y: 31 };
 export const REAR_LAMP = { x: -50, y: 26 };
 export const REAR_BEAM_DOWN = (20 * Math.PI) / 180;
+/** The OceanGate's spotlights sit higher, clear of its landing gear and under its swept tail. */
+const GATE_LAMP = { x: 33, y: 28 };
+const GATE_REAR_LAMP = { x: -48, y: 24 };
 /** Where the front spotlight sits: the fixed spot, or on the Challenger skin the tip of its upper boom. */
-export const lampFor = (skin: SkinId, pose = 1) => (skin === 'challenger' ? challengerLamp(pose) : skin === 'ulysses' ? ULYSSES_LAMP : skin === 'hammerhead' ? SHARK_LAMP : skin === 'triton' ? TRITON_LAMP : LAMP);
+export const lampFor = (skin: SkinId, pose = 1) => (skin === 'challenger' ? challengerLamp(pose) : skin === 'ulysses' ? ULYSSES_LAMP : skin === 'hammerhead' ? SHARK_LAMP : skin === 'triton' ? TRITON_LAMP : skin === 'oceangate' ? GATE_LAMP : LAMP);
 export { challengerBoomTips, challengerViewport, challengerWeights };
 /** Where the Challenger skin's bubbles rise from: its base, in the sub's local space. */
 export const challengerBase = (pose: number) => challengerPoint(CHALLENGER_BASE.x, CHALLENGER_BASE.y, pose, false);
 /** Where the rear spotlight sits, in the sub's local space. */
-export const rearLampFor = (skin: SkinId, cargo: number) => (skin === 'ulysses' ? ULYSSES_REAR_LAMP : { x: REAR_LAMP.x - STERN_STRETCH[cargo], y: REAR_LAMP.y });
+export const rearLampFor = (skin: SkinId, cargo: number) => (skin === 'ulysses' ? ULYSSES_REAR_LAMP : skin === 'triton' ? TRITON_REAR_LAMP : { x: (skin === 'oceangate' ? GATE_REAR_LAMP : REAR_LAMP).x - STERN_STRETCH[cargo], y: (skin === 'oceangate' ? GATE_REAR_LAMP : REAR_LAMP).y });
 /** Center of the nose glass, where the cockpit's own faint glow comes from. */
 export const COCKPIT = { x: 42, y: 0 };
 /** Where the OceanGate skin's top thruster blows its bubbles from, in the sub's local space. */
@@ -360,8 +363,8 @@ export function drawSub(ctx: CanvasRenderingContext2D, up: Loadout, t: number, p
     return;
   }
   if (skin === 'triton') {
-    part('glass', () => drawTritonDome(ctx));
-    part('hull', () => drawTritonBody(ctx));
+    part('glass', () => drawTritonDome(ctx, subShine, subLight));
+    part('hull', () => drawTritonBody(ctx, prop, facing < 0));
     ctx.restore();
     return;
   }
@@ -376,6 +379,8 @@ export function drawSub(ctx: CanvasRenderingContext2D, up: Loadout, t: number, p
     part('prop', () => drawGateThrusters(ctx));
     part('hull', () => drawGateCables(ctx));
     part('bumpers', () => drawBumpers(ctx, skin, Math.min(up.hull, shields), E));
+    part('lamp', () => drawLamp(ctx, up.light, GATE_LAMP));
+    if (up.light === 3) part('rearLamp', () => rear(() => drawRearLamp(ctx, GATE_REAR_LAMP, 10)));
     part('sonar', () => rear(() => drawSonar(ctx, up.sonar, GATE_SONAR_MOUNT, () => GATE_SONAR_MOUNT.y, true)));
     ctx.restore();
     return;
@@ -509,7 +514,7 @@ function drawCapsuleHull(ctx: CanvasRenderingContext2D, p: Plating, stretch: num
   ctx.restore();
 }
 
-/** The capsule's top fairing with its round opening and nub, and the small side thruster low on the tube. */
+/** The capsule's top fairing with its nub, and the small side thruster low on the tube. */
 function drawCapsuleFittings(ctx: CanvasRenderingContext2D, p: Plating) {
   ctx.save();
   ctx.translate(FAIRING_SHIFT, 0);
@@ -530,10 +535,6 @@ function drawCapsuleFittings(ctx: CanvasRenderingContext2D, p: Plating) {
   ctx.beginPath();
   ctx.ellipse(-12, -32, 10, 2.6, -0.1, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = p.shade;
-  ctx.beginPath();
-  ctx.arc(2, -29, 5, 0, Math.PI * 2);
-  ctx.fill();
   ctx.fillStyle = '#6B717B';
   ctx.beginPath();
   ctx.arc(11, -27, 2.6, 0, Math.PI * 2);
@@ -551,8 +552,7 @@ function drawCapsuleFittings(ctx: CanvasRenderingContext2D, p: Plating) {
   rrect(ctx, -2, 8, 24, 11, 5);
   ctx.fill();
   ctx.fillStyle = '#3A3F47';
-  ctx.beginPath();
-  ctx.ellipse(20, 13.5, 3.5, 5, 0, 0, Math.PI * 2);
+  rrect(ctx, 8, 12, 13, 3.4, 1.7);
   ctx.fill();
   ctx.strokeStyle = '#9AA0A8';
   ctx.lineWidth = 1.5;
@@ -1140,7 +1140,7 @@ export function drawGlassCracks(ctx: CanvasRenderingContext2D, progress: number,
   if (standard) ctx.translate(39, 9);
   else if (skin === 'oceangate') ctx.translate(GATE_ORB.x + 3, GATE_ORB.y);
   else if (skin === 'sm13') ctx.translate(LOST_PORTHOLE.x, LOST_PORTHOLE.y);
-  else if (skin === 'triton') ctx.translate(TRITON_DOME.x, TRITON_DOME.y);
+  else if (skin === 'triton') ctx.translate(TRITON_EYE.x, TRITON_EYE.y);
   else if (skin === 'ulysses') ctx.translate(ULYSSES_DOME.x, ULYSSES_DOME.y);
   else if (skin === 'hammerhead') ctx.translate(SHARK_EYE.x, SHARK_EYE.y);
   else ctx.translate(CAPSULE_VIEWPORT.x, CAPSULE_VIEWPORT.y);
@@ -1174,7 +1174,7 @@ export function drawGlassCracks(ctx: CanvasRenderingContext2D, progress: number,
 
 /** Faint glow on the nose glass and side porthole, so an unlit sub still shows in dark water. */
 export function glassGlow(ctx: CanvasRenderingContext2D, amount: number, skin: SkinId = 'standard', pose = 1) {
-  if (amount <= 0 || skin === 'hammerhead') return;
+  if (amount <= 0 || skin === 'hammerhead' || skin === 'triton') return;
   ctx.save();
   ctx.globalAlpha = Math.min(1, amount);
   ctx.fillStyle = '#C6F4FF';
@@ -1214,7 +1214,7 @@ export function glassGlow(ctx: CanvasRenderingContext2D, amount: number, skin: S
   if (!isStockSub(skin)) {
     if (skin === 'capsule') capsuleViewport(ctx, 3.5);
     else {
-      const at = skin === 'sm13' ? LOST_PORTHOLE : skin === 'triton' ? { x: 0, y: 0 } : CAPSULE_VIEWPORT;
+      const at = skin === 'sm13' ? LOST_PORTHOLE : CAPSULE_VIEWPORT;
       ctx.beginPath();
       ctx.arc(at.x, at.y, 5, 0, Math.PI * 2);
     }
@@ -1342,17 +1342,17 @@ function drawLampHead(ctx: CanvasRenderingContext2D, at: { x: number; y: number 
   ctx.restore();
 }
 
-function drawLamp(ctx: CanvasRenderingContext2D, level: number) {
+function drawLamp(ctx: CanvasRenderingContext2D, level: number, at = LAMP) {
   const l = LAMPS[level];
-  if (l) drawLampHead(ctx, LAMP, 19, lampAim.front, l.size, l.housing, l.lens);
+  if (l) drawLampHead(ctx, at, 19, lampAim.front, l.size, l.housing, l.lens);
 }
 
-function drawRearLamp(ctx: CanvasRenderingContext2D) {
+function drawRearLamp(ctx: CanvasRenderingContext2D, at = REAR_LAMP, hullY = 14) {
   const l = LAMPS[3]!;
   ctx.save();
-  ctx.translate(REAR_LAMP.x, 0);
+  ctx.translate(at.x, 0);
   ctx.scale(-1, 1);
-  drawLampHead(ctx, { x: 0, y: REAR_LAMP.y }, 14, lampAim.rear, REAR_LAMP_SIZE, l.housing, l.lens);
+  drawLampHead(ctx, { x: 0, y: at.y }, hullY, lampAim.rear, REAR_LAMP_SIZE, l.housing, l.lens);
   ctx.restore();
 }
 

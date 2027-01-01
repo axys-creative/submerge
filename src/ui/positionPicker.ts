@@ -1,4 +1,7 @@
-/** Sliding icon pickers for settings, with a tooltip that swings after the mouse and, for screen positions, an outline of where the part would go. */
+/** Sliding icon pickers for settings, with a hover tooltip and, for screen positions, an outline of where the part would go. */
+
+import { createTip, TIP_GAP } from "./hoverTip";
+import { endPreview, previewPart, type Part } from "./partPreview";
 
 export type MapPos = "left" | "center" | "right";
 export type DepthPos = "left" | "right";
@@ -48,8 +51,6 @@ const PICKERS: Record<Kind, { title: string; options: Option[] }> = {
   },
 };
 const MOVE_MS = 550;
-const TIP_GAP = 16;
-const MAX_TILT = 22;
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const indexOf = (kind: Kind, pos: string) => PICKERS[kind].options.findIndex((o) => o.pos === pos);
@@ -147,70 +148,29 @@ function depthBox(root: HTMLElement, pos: DepthPos) {
   return { left: pos === "right" ? r.right - reach : r.left, top: r.top, width: reach, height: r.height };
 }
 
-/** Adds the hover tooltip and outline to a freshly drawn settings menu. */
+/** Adds the hover tooltip and outline to a freshly drawn settings menu, and the part preview to its interface controls. */
 export function setupPickers(root: HTMLElement, modal: HTMLElement) {
   const pickers = modal.querySelectorAll<HTMLElement>(".pos-pick");
   if (!pickers.length) return;
   const ghost = document.createElement("div");
   ghost.className = "pos-ghost";
-  const tip = document.createElement("div");
-  tip.className = "pos-tip";
-  tip.setAttribute("aria-hidden", "true");
   modal.prepend(ghost);
-  modal.append(tip);
-
-  const mouse = { x: 0, y: 0 };
-  let lastX = 0;
-  let last = 0;
-  let speed = 0;
-  let angle = 0;
-  let spin = 0;
-  let raf = 0;
-
-  const draw = () => {
-    const half = tip.offsetWidth / 2;
-    const x = Math.min(Math.max(mouse.x, half + 4), innerWidth - half - 4);
-    tip.style.translate = `${x - half}px ${mouse.y - TIP_GAP - tip.offsetHeight}px`;
-    tip.style.rotate = `${angle}deg`;
-  };
-  // a damped spring, so the tip trails the mouse's sideways speed and settles with a little swing
-  const tick = (now: number) => {
-    const dt = Math.min(0.033, (now - last) / 1000 || 0.016);
-    last = now;
-    speed += ((mouse.x - lastX) / dt - speed) * Math.min(1, dt * 14);
-    lastX = mouse.x;
-    const goal = reducedMotion() ? 0 : Math.max(-MAX_TILT, Math.min(MAX_TILT, speed * 0.035));
-    spin += ((goal - angle) * 220 - spin * 16) * dt;
-    angle += spin * dt;
-    draw();
-    raf = tip.isConnected && tip.classList.contains("show") ? requestAnimationFrame(tick) : 0;
-  };
+  const tip = createTip(modal);
 
   const show = (button: HTMLElement, x: number, y: number, follow: boolean) => {
-    tip.textContent = button.dataset.label!;
-    mouse.x = x;
-    mouse.y = y;
-    if (!tip.classList.contains("show")) {
-      lastX = x;
-      speed = angle = spin = 0;
-      tip.classList.add("show");
-    }
-    draw();
-    if (follow && !raf) {
-      last = performance.now();
-      raf = requestAnimationFrame(tick);
-    }
+    tip.show(button.dataset.label!, x, y, follow);
     const { mapPos, depthPos } = button.dataset;
+    endPreview(true);
     const box =
       button.getAttribute("aria-pressed") === "true" ? null : mapPos ? mapBox(root, mapPos as MapPos) : depthPos ? depthBox(root, depthPos as DepthPos) : null;
     if (box) for (const [k, v] of Object.entries(box)) ghost.style.setProperty(k, `${v}px`);
     ghost.classList.toggle("show", !!box);
+    previewPart(root, modal, button.closest<HTMLElement>(".pos-pick")!.dataset.pick as Part);
   };
   const hide = () => {
-    tip.classList.remove("show");
+    tip.hide();
     ghost.classList.remove("show");
-    cancelAnimationFrame(raf);
-    raf = 0;
+    endPreview();
   };
 
   let over: HTMLElement | null = null;
@@ -219,15 +179,23 @@ export function setupPickers(root: HTMLElement, modal: HTMLElement) {
       if (e.pointerType === "touch") return;
       const button = (e.target as Element).closest<HTMLElement>("button");
       if (!button) return;
-      mouse.x = e.clientX;
-      mouse.y = e.clientY;
+      tip.move(e.clientX, e.clientY);
       if (button !== over) show((over = button), e.clientX, e.clientY, true);
     });
     picker.addEventListener("pointerleave", () => {
       over = null;
       hide();
     });
-    picker.addEventListener("click", () => ghost.classList.remove("show"));
+    // runs before the setting changes, so the glide measures a level part
+    picker.addEventListener("click", (e) => {
+      ghost.classList.remove("show");
+      endPreview(true);
+      const button = (e.target as Element).closest<HTMLElement>("button");
+      if (!button || button !== over || button.dataset.musicPos === "never") return;
+      setTimeout(() => {
+        if (over === button && button.isConnected) previewPart(root, modal, picker.dataset.pick as Part);
+      }, MOVE_MS);
+    });
     picker.addEventListener("focusin", (e) => {
       const button = e.target as HTMLElement;
       if (!button.matches(":focus-visible")) return;
@@ -235,5 +203,28 @@ export function setupPickers(root: HTMLElement, modal: HTMLElement) {
       show(button, r.left + r.width / 2, r.top + TIP_GAP - 8, false);
     });
     picker.addEventListener("focusout", hide);
+  });
+
+  const rockOn = (el: HTMLElement, part: Part) => {
+    const rock = () => previewPart(root, modal, part);
+    el.addEventListener("pointerenter", (e) => {
+      if (e.pointerType !== "touch") rock();
+    });
+    el.addEventListener("focus", () => el.matches(":focus-visible") && rock());
+    el.addEventListener("pointerleave", () => endPreview());
+    el.addEventListener("blur", () => endPreview());
+    return rock;
+  };
+  modal.querySelectorAll<HTMLInputElement>('input[type="range"][id^="ui-scale"]').forEach((slider) => {
+    rockOn(slider, (slider.id.slice("ui-scale-".length) || "all") as Part);
+  });
+
+  const skins = modal.querySelector<HTMLElement>("#skins-shortcut");
+  if (!skins) return;
+  const rock = rockOn(skins, "skins");
+  skins.addEventListener("click", () => {
+    endPreview(true);
+    // after the menu's own handler has flipped the switch
+    setTimeout(() => skins.matches(":hover") && skins.getAttribute("aria-checked") === "true" && rock());
   });
 }

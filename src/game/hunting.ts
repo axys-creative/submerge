@@ -27,6 +27,7 @@ const HELD_TIME = 7.2;
 const CARRY_SPEED = 70;
 const REPLACE_WAIT = [8, 20];
 const SHED_AT = 0.55;
+const BEAK_CHANCE = 1 / 3;
 
 const rand = ([lo, hi]: number[]) => lo + Math.random() * (hi - lo);
 
@@ -204,6 +205,7 @@ export function huntCourse(c: Creature, dt: number, world: World): { vx: number;
   if (s.t >= HELD_TIME) {
     shed(world, p, -1);
     inkSquid(world, p, 2.5);
+    if (world.def.catalog || Math.random() < BEAK_CHANCE) world.dropBeak(p.x, p.y);
     world.surfFx.push({ kind: 'bite', x: p.x, y: p.y, size: 1 });
     world.eaten.push({ kind: p.kind as Squid, wait: rand(REPLACE_WAIT) });
     p.prey = null;
@@ -259,6 +261,7 @@ let stageWait = 1.5;
 /** Gives an eaten squid's place back, somewhere well outside the camera's view. */
 export function tickReplacements(world: World, dt: number) {
   tickPieces(world, dt);
+  world.tickBeaks(dt);
   if (world.def.catalog) {
     tickStage(world, dt);
     world.eaten.length = 0;

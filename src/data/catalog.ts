@@ -117,7 +117,7 @@ const CREATURE_COLUMNS: CreatureKind[][] = [
   ['whaleshark'], ['orca', 'orcacalf'], ['humpback', 'humpbackcalf'], ['whale', 'whitewhale'], ['bluewhale', 'bluecalf'], ['narwhal'], ['penguin'], ['leopardseal'], ['silverfish'], ['leviathan'],
 ];
 /** Half the sideways width a kind actually covers, where that differs from how far it is drawn (upright squid and jellyfish are narrow, a fish school is wide), so every column gets the same gap. */
-const COLUMN_EXTENT: Partial<Record<CreatureKind, number>> = { fish: 110, spidercrab: 180, bluetang: 160, clownfish: 160, jelly: 45 * JELLY_SCALE, moonjelly: 35, turtle: 55 * TURTLE_SCALES[TURTLE_SCALES.length - 1], stingray: 55, manta: 98, angler: 55, squid: 26, colossal: 60, giant: 50, bigfin: 35, penguin: 115, leopardseal: 90, silverfish: 100 };
+const COLUMN_EXTENT: Partial<Record<CreatureKind, number>> = { fish: 110, spidercrab: 180, bluetang: 160, clownfish: 160, jelly: 45 * JELLY_SCALE, moonjelly: 25, turtle: 55 * TURTLE_SCALES[TURTLE_SCALES.length - 1], stingray: 55, manta: 98, angler: 42, squid: 26, colossal: 60, giant: 50, bigfin: 35, penguin: 115, leopardseal: 90, silverfish: 100 };
 /** Kinds shown once instead of in three tints. */
 const SINGLE_VARIANT: CreatureKind[] = ['penguin', 'leopardseal', 'silverfish', 'colossal', 'giant', 'orcacalf', 'narwhal', 'bluecalf', 'humpbackcalf'];
 /** Where column headings sit, and how far above its own tallest animal a heading is pushed up to when that animal reaches higher. */
@@ -189,7 +189,7 @@ function build() {
         }
       }
       if (y > COLUMN_TOP) y += ROW_EXTRA[kind] ?? 0;
-      const tints = shades ? [] : (CREATURE_EXTENT[kind] <= 200 || kind === 'shark') && !SINGLE_VARIANT.includes(kind) ? [0.15, 0.5, 0.85] : [0.5];
+      const tints = shades ? [] : (CREATURE_EXTENT[kind] <= 200 || kind === 'shark') && !SINGLE_VARIANT.includes(kind) ? [0.15, 0.5, kind === 'squid' ? 0.95 : 0.85] : [0.5];
       tints.forEach((tint, row) => {
         const tagY = y - (TAG_ABOVE[kind] ?? Math.max(CREATURES[kind].radius, 50) + 50);
         const label = tints.length > 1 || column.length === 1 ? '' : CREATURES[kind].name;

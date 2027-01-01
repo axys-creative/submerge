@@ -1,4 +1,5 @@
 import type { ItemKind } from '../data/items';
+import { drawBeak } from './beak';
 import { rrect } from '../util';
 import { drawConchShell } from './conch';
 
@@ -590,6 +591,9 @@ export function drawItem(ctx: CanvasRenderingContext2D, kind: ItemKind, t: numbe
         ctx.closePath();
         paint('#8FCBEA', false);
       }
+      break;
+    case 'beak':
+      drawBeak(ctx);
       break;
     case 'idol': {
       ctx.translate(0, -4.5);

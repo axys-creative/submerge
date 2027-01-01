@@ -8,7 +8,7 @@ import { leviathanSpine } from '../data/leviathan';
 import { mulberry32, lerp } from '../util';
 import { BLUE_BODY, BLUE_FLIPPER, BLUE_BOTTOM, BLUE_THROAT_TOP, BLUE_MOTTLE, BLUE_FLIPPER_MOTTLE } from './blueWhaleShapes';
 import { HUMPBACK_BODY, HUMPBACK_NEAR_FLIPPER, HUMPBACK_NEAR_RIM, HUMPBACK_FAR_FLIPPER, HUMPBACK_WHITE_TOP, HUMPBACK_TAIL } from './humpbackShapes';
-import { FISH_FULL_SPEED, BIGFIN_SCALE, SQUID_SCALE, BLUE_WHALE_SCALE, BLUE_CALF_SCALE, HUMPBACK_SCALE, HUMPBACK_CALF_SCALE, WHITE_WHALE_SCALE, COLOSSAL_SCALE, GIANT_SCALE, GIANT_TENTACLE, SHARK_LENGTH, SHARK_SCALE, SKIN_SHARK_SCALE, sharkPace, greatWhiteScale, anglerScale, mantaScale, ORCA_SCALE, ORCA_CALF_SCALE, ORCA_TILT, STINGRAY_SCALE, HAMMERHEAD_SCALE, hammerheadSize, turtleScale, reefFishScale, viperfishScale, shadeOf, SHADE_COUNT, NARWHAL_SCALE, PENGUIN_SCALE, LEOPARD_SEAL_SCALE, SILVERFISH_SCALE, JELLY_SCALE, moonJellyScale, WHALE_SHARK_SCALE, WHALE_SCALE, whalePitch, pitchOf } from '../data/creatures';
+import { FISH_FULL_SPEED, BIGFIN_SCALE, squidScale, BLUE_WHALE_SCALE, BLUE_CALF_SCALE, HUMPBACK_SCALE, HUMPBACK_CALF_SCALE, WHITE_WHALE_SCALE, COLOSSAL_SCALE, GIANT_SCALE, GIANT_TENTACLE, SHARK_LENGTH, SHARK_SCALE, SKIN_SHARK_SCALE, sharkPace, greatWhiteScale, anglerScale, mantaScale, ORCA_SCALE, ORCA_CALF_SCALE, ORCA_TILT, STINGRAY_SCALE, HAMMERHEAD_SCALE, hammerheadSize, turtleScale, reefFishScale, viperfishScale, shadeOf, SHADE_COUNT, NARWHAL_SCALE, PENGUIN_SCALE, LEOPARD_SEAL_SCALE, SILVERFISH_SCALE, JELLY_SCALE, moonJellyScale, WHALE_SHARK_SCALE, WHALE_SCALE, whalePitch, pitchOf } from '../data/creatures';
 
 const FISH = ['#FFB547', '#FF7A6B', '#7BDFF2', '#B9F18C'];
 
@@ -175,8 +175,8 @@ export function drawCreature(ctx: CanvasRenderingContext2D, c: Creature, part: D
       break;
     case 'squid':
       ctx.rotate(c.angle + Math.PI / 2);
-      ctx.scale(SQUID_SCALE, SQUID_SCALE);
-      squid(ctx, c, c.tint > SPOTTED_TINT ? SQUID_SPOTTED : SQUID_PALETTE);
+      ctx.scale(squidScale(c.tint), squidScale(c.tint));
+      squid(ctx, c, (c.tint * 3) % 1 > SPOTTED_TINT ? SQUID_SPOTTED : SQUID_PALETTE);
       break;
     case 'angler':
       ctx.scale(c.facing, 1);
@@ -3750,7 +3750,7 @@ function angler(ctx: CanvasRenderingContext2D, c: Creature) {
 }
 
 /** The lure bulb is drawn after the darkness pass so it glows. */
-export function drawLureBulb(ctx: CanvasRenderingContext2D, x: number, y: number, glow = 1) {
+export function drawLureBulb(ctx: CanvasRenderingContext2D, x: number, y: number, glow = 1, size = 1) {
   if (glow <= 0.02) return;
   ctx.save();
   ctx.globalAlpha = glow;
@@ -3758,7 +3758,7 @@ export function drawLureBulb(ctx: CanvasRenderingContext2D, x: number, y: number
   ctx.shadowBlur = 8 * glow;
   ctx.fillStyle = '#FFF6B8';
   ctx.beginPath();
-  ctx.roundRect(x - LURE_W / 2, y - LURE_H / 2, LURE_W, LURE_H, LURE_W / 2);
+  ctx.roundRect(x - (LURE_W * size) / 2, y - (LURE_H * size) / 2, LURE_W * size, LURE_H * size, (LURE_W * size) / 2);
   ctx.fill();
   ctx.restore();
 }

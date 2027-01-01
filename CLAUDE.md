@@ -26,6 +26,10 @@ Ten plants traced from a flat-art sheet (`src/art/palms.ts`, drawn by `drawPalm`
 
 The buoy at each end of a zone (`src/art/buoy.ts`, after a flat-art reference) is a red lattice tower on a grey float with a lamp on top. The lamp flashes every 2.4 s: a small blink by day, a glow lighting the air around it at night (`drawBuoyLamp`, drawn with the buoy so the ship passes in front of the light too).
 
+## Surface arrow
+
+While the sub is underwater and air is low enough for the warning horn (`Game.needsAir`), a bobbing up arrow labelled "Surface" shows above it (`drawSurfaceHint` in `src/render/scene.ts`), the same arrow as the "Ship" pointer (`drawPointer`). The horn for depth shows no arrow.
+
 ## Arrival hint
 
 Shop and buoy names show small over the island or buoy. Once the ship is in reach (`dockSpot`) the name grows, rises and bobs with Enter / E keys above it (`drawArrivalHint` in `src/render/scene.ts`), in place of the bottom prompt. Touch screens get the bigger name without keys and keep the bottom prompt. Portals are unchanged.
@@ -75,6 +79,8 @@ Each shop's owner is set by `keeper` on the island in `src/data/zones.ts`, and i
 Shop owners are five characters, each voiced and named, with the color swaps being the same person at a second shop: man 1 Uncle Lele (the ukulele player), man 2 Dex (Hawaiian shirt and its blue-shirt swap), man 3 Walt (mustache), woman 1 Carly (curls and its auburn swap) and woman 2 Pearl (conch and its blonde swap); `KEEPER_VOICE` and `KEEPER_VOICES` in `src/game/audio.ts` list them and their lines. Each says a greeting 1 s after the door sound (the ukulele player then strums 0.5 s after it ends) a thank-you on each upgrade bought (`buy`, over any greeting still going) and a goodbye on leaving. Where an owner has several lines for a moment they take turns, and a moment with none stays silent. A shop already entered in this save (`save.shopsVisited`) also adds the owner's `back` line ("welcome back", so far woman 2's `greet-return`) to the greetings in turn. Leaving early cuts the greeting off. Files are `sound-shop-<man|woman>-<n>-greet|bye-<n>.m4a` and `-greet-return`.
 
 In any shop, music, ocean, gulls and other background sound drop to a quarter (`SHOP_DUCK` in `src/game/audio.ts`). Files named `sound-shop-*` stay at full level, as do the purchase chime and button sounds (`SHOP_KEPT`), so name new shop sounds that way.
+
+Every shop card has an icon by its title (`src/ui/shopIcons.ts`), air gear, weights and the radio included; the oxygen, battery and bumper shapes are the HUD's. A new upgrade or gear needs one there. The plating icon also sits before the depth meter's reading, so players link it to how deep they can go.
 
 Air gear is set by `gear` on the island in `src/data/zones.ts`, and the dive weights by `weights`. While the electrolysis unit is running underwater, it vents 1 to 3 tiny bubbles in a rising zigzag every 4 to 5 s for as long as it runs (`emitVentBubble` in `src/game/game.ts`), apart from the propeller bubbles, which fade out.
 
@@ -132,6 +138,10 @@ The ruby that opens the way to Crimson Sea lies at the bottom of the Hadal slot 
 
 Starfish lie in every zone but the Catalog: on gentle open floor (`starfish` on a zone, laid by `layStarfish` in `src/game/world.ts` with a seed of its own so other scenery doesn't move, and in `beds`, which gives the Hadal slot some) and on cave floors (`starfish` on a cave, beside `stones`). Slopes over `STARFISH_SLOPE` are skipped and each tilts to the floor. Counts are scaled by `SCENERY_DENSITY` like rocks.
 
+## Squid beaks
+
+When a sperm whale finishes eating a giant or colossal squid, there is a 1 in 3 chance (`BEAK_CHANCE` in `src/game/hunting.ts`; always in the Catalog) that a Squid Beak ($2,000) falls from its jaws and sinks to the floor, where the sub or claw can take it. Once it lands it stays for 120 minutes of play (`BEAK_FLOOR_LIFE` in `src/game/world.ts`), then goes as soon as it is off screen (`World.tickBeaks`); new hunts leave earlier beaks alone. Beaks aren't saved, so leaving the zone loses them. Since only Classic has hunting, Casual and Kid get none.
+
 ## Rare loot
 
 Diamonds lie on the sea floor of Midnight Trench, Abyssal Plains and Frozen Expanse, two in each (`floorLoot` in `src/data/zones.ts`). Midnight Trench and Abyssal Plains also have one diamond in a cave chamber (`kinds` on the passage). Sea Sapphires (`gem`) are never rolled in Sunny Shallows (`where` in `src/data/items.ts`).
@@ -168,7 +178,11 @@ A swimming animal can't flip the way it faces more than once every 2 seconds (`T
 
 ## Sharks
 
-Great whites and hammerheads are drawn at `SHARK_SCALE`; the hammerhead skin has its own `SKIN_SHARK_SCALE` so resizing the creatures never changes it. Hammerhead creatures come in three sizes (`HAMMERHEAD_SIZES`, the middle one the usual size), picked by thirds of the tint like the great whites' (`hammerheadSize`), and their hit radius follows (`creatureRadius`). The same third picks a subtle shade (`HAMMERHEAD_LOOKS` in `src/art/creatures.ts`: lighter, the usual grey, darker), so the smallest is the palest; the skin always wears the middle one. The size third also sets the pace (`sharkPace`): the smallest swims at full speed, the middle 10% slower, the biggest 20% slower, for great whites too, both cruising and chasing, and their tail beat slows by the same amount (the skin is compensated so it keeps the original beat).
+Great whites and hammerheads are drawn at `SHARK_SCALE`; the hammerhead skin has its own `SKIN_SHARK_SCALE` so resizing the creatures never changes it. Hammerhead creatures come in three sizes (`HAMMERHEAD_SIZES`, 0.7, 0.85 and 1 of the hammerhead's design), picked by thirds of the tint like the great whites' (`hammerheadSize`), and their hit radius follows (`creatureRadius`). The same third picks a subtle shade (`HAMMERHEAD_LOOKS` in `src/art/creatures.ts`: lighter, the usual grey, darker), so the smallest is the palest; the skin always wears the middle one. The size third also sets the pace (`sharkPace`): the smallest swims at full speed, the middle 10% slower, the biggest 20% slower, for great whites too, both cruising and chasing, and their tail beat slows by the same amount (the skin is compensated so it keeps the original beat).
+
+## Hammerhead skin limits
+
+While worn, the sub is safe to `SHARK_DEPTH_RATING` (3,800 m) and holds `SHARK_CARGO` (5) items, which aren't drawn on the shark (`src/data/skins.ts`). Past that depth there is no horn or hull creak: the heartbeat plays, the screen edges pulse red and the Surface arrow shows (`Game.sharkTooDeep`). Pressure still wears down the bumpers and then kills: no implosion or debris, the shark goes still, tilts and sinks to the floor, and stays there. Items already aboard beyond 5 are kept when the skin is put on.
 
 ## Spotting remarks
 
@@ -210,11 +224,13 @@ Giant squid live in zones 4 to 6 (1000 to 1450 m in zones 5 and 6), and colossal
 
 ## Squid swimming
 
+Squid come in three sizes (`SQUID_SIZES` in `src/data/creatures.ts`), the largest being the original; giant and colossal squid have one size each.
+
 Squid, giant squid and colossal squid alternate between hovering upright (5 to 10 s) and swimming (10 to 15 s) along an arc in any direction (`roam` in `src/game/creatures.ts`). The arc turns back from zone edges, `shy` limits, walls, the floor and the top and bottom of the kind's depth range, and the squid hovers at whatever depth it ends up. Arms draw together as it speeds up. Lunges, rests and whale hunts take over from it. These three are exempt from the turn cooldown (see Turning). Bigfin squid only hover and drift.
 
 ## Squid grip
 
-Giant and colossal squid don't just hit: one that touches the sub wraps its arms around the hull (`src/game/squidGrip.ts`, drawn by `src/art/squidGrip.ts` in an arm layer behind the sub and another in front, keeping the nose glass clear). It holds for 5 to 10 s in Classic and 3 s in Casual and Kid, slowing the sub by 35% (giant) or 45% (colossal), never below the crabs' `MIN_PACE` together with any crabs. The hull creaks (`sound-depth-1`) as it grabs and every 4 s it holds on (once in a Casual or Kid hold, 2 or 3 times in Classic) (`SQUID_CREAK_GAP`). Letting go tears off one bumper in a cloud of ink, and the squid jets away and waits 8 s before lunging again. It only grabs while there is a bumper to lose: with none left a touch is an ordinary hit and sinks the sub. One squid at a time; a second one hits normally. Docking or a wreck shakes it off without costing a bumper, and a squid a sperm whale is after doesn't grab. It blocks the sub's lights like a crab on the hull.
+Giant and colossal squid don't just hit: one that touches the sub wraps its arms around the hull (`src/game/squidGrip.ts`, drawn by `src/art/squidGrip.ts` in an arm layer behind the sub and another in front, one front arm hooking round the nose, otherwise keeping the nose glass clear). It holds for 5 to 10 s in Classic and 3 s in Casual and Kid, slowing the sub to the crabs' `MIN_PACE` (30% speed, as with a full load of crabs, and no slower with crabs aboard too) and dragging it down at `SQUID_SINK`, so it sinks unless driven upward and then only climbs slowly. The grab releases a depth lock, and the depth can't be locked while held. The hull creaks (`sound-depth-1`) as it grabs and every 4 s it holds on (once in a Casual or Kid hold, 2 or 3 times in Classic) (`SQUID_CREAK_GAP`). While held, the propeller wake swirl (`subSwirl`) is off. Letting go also glitches the instruments and lights once, as in the Crimson Sea (`startGlitch`), and leaves the sub splattered with ink for 8 s (`INK_STAIN_TIME`, drawn by `src/render/inkStains.ts`), trailing puffs while it moves, and tears off one bumper in a cloud of ink, and the squid darts off for 3 s on a random course clear of terrain, trailing ink (`startDart` in `src/game/creatures.ts`), hovers where it ends up and waits 8 s before lunging again. It only grabs while there is a bumper to lose: with none left a touch is an ordinary hit and sinks the sub. One squid at a time; a second one hits normally. Docking or a wreck shakes it off without costing a bumper, and a squid a sperm whale is after doesn't grab. It blocks the sub's lights like a crab on the hull.
 
 ## Viperfish
 
@@ -272,7 +288,7 @@ While docked, L turns the ship's two spotlights off and on (once a spotlight is 
 
 ## Minimap and depth meter position
 
-Settings > General > Interface has a sliding icon picker for each (`src/ui/positionPicker.ts`). Hovering an icon shows its name in a tooltip that follows the mouse and tilts with its sideways speed, and a dashed outline where that part would go; picking one glides it there. Touch screens get no tooltip or outline, and reduced motion gets no tilt or glide. Pickers use the small buttons' corner radius (12px, 9px for the sliding knob).
+Settings > General > Interface has a sliding icon picker for each (`src/ui/positionPicker.ts`). Hovering an icon shows its name in a tooltip that follows the mouse and tilts with its sideways speed, and a dashed outline where that part would go; picking one glides it there. Touch screens get no tooltip or outline, and reduced motion gets no tilt or glide. Pickers use the small buttons' corner radius (12px, 9px for the sliding knob). Hovering a picker option, the skins shortcut switch or a size slider also rocks that part of the interface 3° each way (Interface size rocks every part), bringing it into view if it is hidden or unpinned (`src/ui/partPreview.ts`); reduced motion shows it without rocking.
 
 ## Minimap pin
 
@@ -296,6 +312,10 @@ The title screens (including the player screens) have no music or seagulls (`set
 
 Touch devices held upright get a turning-phone pill at the top of the title screens (`.rotate-hint`), never in play. Its text shows for a few seconds on the Axys intro and again on the first main menu (`sayRotate` in `src/ui/ui.ts`), then only the icon stays. It blocks nothing and takes no taps.
 
+## Cave dimming
+
+Zones with `dimCaves` in `src/data/zones.ts` (Sunny Shallows and Coral Gardens) shade cave interiors on top of the depth darkness, growing with depth (`CAVE_DIM` in `src/render/lighting.ts`), to nudge players toward the spotlight. The shade is part of the darkness layer, so the sub's lights cut through it. Deeper zones are dark enough without it.
+
 ## Design guidelines
 
 - Caves should feel open, big and majestic, never confined. Follow Echo Caverns in Sunny Shallows (`cave` in `src/data/zones.ts`): tunnels around 190 px in radius as listed (drawn at that size; `TUNNEL_WIDEN` in `src/game/world.ts` scales them, 1.5 before they were trimmed by a third), some side tunnels half that at 95 px, chambers 250 px or more, no tight squeezes.
@@ -303,6 +323,8 @@ Touch devices held upright get a turning-phone pill at the top of the title scre
 - Cave bends alternate between diagonal cuts and smooth curves, and walls waver. This is automatic in `buildCave` (`src/game/world.ts`).
 - The circles cut by `buildCave` are only the recipe: each cave is then smoothed into one outline (`CaveShape` in `src/game/caveShape.ts`), which collision, drawing, sonar and the map all use. Points of rock are rounded (tighter where a thin wall or pillar would be eaten), ripples are blurred, walls between two parts of a cave keep a minimum thickness (`WALLS`), and mouths flow into the terrain. Don't draw or collide against `caveBlobs` directly.
 - Keep the headland above a cave tall enough that wide tunnels do not break through the sea floor.
+- `dripstone` on a cave (all four in Sunny Shallows) puts stalactites and stalagmites in every room and near-level tunnel stretch, counted by size and smaller in thin tunnels, and never where an air pocket opens. Backdrop only, like `formations`.
+- Icon buttons get the swinging hover tooltip from `tipIconButtons` (`src/ui/hoverTip.ts`), which reads the button's `title` or `aria-label`; add a new button class to `ICON_BUTTONS` there.
 - Items are sparse: each zone has about half the items it once did. Most rest on the floor; only bottles float, sometimes.
 
 ## Ideas / to-do
@@ -315,14 +337,17 @@ Built so far: `SkinId` in `src/data/skins.ts`, `save.skin`, a Skin row in the te
 
 - Standard: the original sub.
 - Expedition Capsule (`capsule`): a white tube with a half-round stern (the standard hull shape, so bumpers follow `STOCK_HULL` in `src/art/hullOutline.ts`), a metal dome nose with a long viewport, a top fairing and a side thruster. It drops the tower and antenna but keeps the tank and battery pod, and still shows the other upgrades' looks.
-- OceanGate (`oceangate`): a plain white rectangle with a swept tail, a brass dome nose and black landing gear. It ignores the upgrades' looks entirely.
+- OceanGate (`oceangate`): a plain white rectangle with a swept tail, a brass dome nose and black landing gear. It ignores the upgrades' looks apart from the spotlights, which are the standard heads mounted a little higher to clear the gear (`GATE_LAMP`).
 - Deepsea Challenger (`challenger`): the tall green research sub from the Mariana Trench dive, drawn from a reference image in `src/art/challenger.ts` (a window onto its batteries, flood lights and a sampling arm on the front side, two stabilizing fins on the back, a camera dome with antenna rods). Cosmetic except for depth: while worn its safe depth is `CHALLENGER_DEPTH_RATING` (11,050 m, from its 16,500 psi hull: the 11,000 m Challenger Deep plus 50 m) instead of the plating's. It lies on its side while hooked to the ship and rights itself slowly once the tether has gone back up after launch (`subPose` in `src/game/game.ts`, 0 lying to 1 upright), then lies down again as soon as the tether drops near the surface on the way back. The sprite is mirrored for the water (utility arm leads) but not on the ship (fins down), so it launches facing opposite the ship, which keeps what's on screen the same, and turns when the player steers. The spotlight sits on its flood lights (`lampFor`) and the crane hooks onto its upward side (`anchorFor`). Its collision is the same as the other skins' and ignores its height. It unlocks with the Fully Loaded achievement (every upgrade maxed and all gear owned, set in `persist` in `src/game/game.ts`), which also counts toward the portal stone's achievements.
 - SM-13 (`sm13`): the lost submarine from the Crimson Sea abyss, upright and without its bite marks, shrunk to the sub's size (`src/art/lostSub.ts`). It ignores the upgrades' looks. Unlocks the first time the sub arrives in the Crimson Sea through the portal (`updateTravel` in `src/game/game.ts`); the "unlocked" toast waits until 5 seconds into the next dive.
-- Blue Sub (`blue`): a recolor (`RECOLORS` in `src/art/sub.ts`), second in `SKIN_ORDER`, that wears one hull, tank and propeller color whatever plating and tank level is owned, keeping the other upgrades' looks. Blue is blue with black trim and a blue tank, and the cargo tanks on the ship's deck match it.
-- Red Sub (`red`): the same kind of recolor in red, third in `SKIN_ORDER`. Unlocks with the Crab Taxi achievement (`'crabs'` in `save.achievements`): `RED_CRABS` (5) crabs or spider crabs on the hull at once (`updateRiders` in `src/game/game.ts`). `isStockSub` in `src/art/sub.ts` covers the standard sub and both recolors.
+- Blue Sub (`blue`): a recolor (`RECOLORS` in `src/art/sub.ts`), second in the skin list (`skinOrder`), that wears one hull, tank and propeller color whatever plating and tank level is owned, keeping the other upgrades' looks. Blue is blue with black trim and a blue tank, and the cargo tanks on the ship's deck match it.
+- Red Sub (`red`): the same kind of recolor in red, third in the skin list (`skinOrder`). Unlocks with the Crab Taxi achievement (`'crabs'` in `save.achievements`): `RED_CRABS` (5) crabs or spider crabs on the hull at once (`updateRiders` in `src/game/game.ts`). `isStockSub` in `src/art/sub.ts` covers the standard sub and both recolors.
 - Ulysses (`ulysses`): the long dark ribbed submarine from Atlantis, with a swept tail and an orange caged glass dome nose (`src/art/ulysses.ts`). It is drawn four times the usual size (`ULYSSES_SCALE`, with its own hit box in `ULYSSES_REACH`), and while it is worn the dive camera zooms out to at most `ULYSSES_DIVE_ZOOM` (0.5) in every zone. While worn it has every upgrade at max level and all the air gear (candles, scrubbers, electrolysis, dive weights) in effect, through `Game.up` and `Game.gear` (what was actually bought stays in `save.upgrades` and `Game.owned`, which the shop uses, so unequipping goes back to it). Its safe depth is `ULYSSES_DEPTH_RATING` (11,050 m), and creature hits only knock it back and never cost hull or sink it (pressure, suffocation and the Crimson Sea leviathan's swallow still can). It ignores the upgrades' looks and keeps the standard ship. Unlocks on arriving in Abyssal Plains (`ULYSSES_ZONE`) with `save.stats.deaths` at 0 (`updateTravel` in `src/game/game.ts`), so any wreck rules it out until a new game.
+- Triton 6600 (`triton`): a silver two-seat sub with a large frosted sphere in the same glass as the other subs, traced from a side view in that picture's own pixels (`src/art/triton.ts`). It ignores the upgrades' looks. Its two hull lights are lamps that light in dives and follow the spotlight switch, and the front spotlight beams from the right one. It has no cockpit glow underwater. An arch of shine on the sphere follows the sun or moon and fades out just below the surface, like the other subs' shine (`setSubShine`). Not unlockable yet; only the test panel gives it.
 
-Unlocking: the first time the sub implodes from pressure (`wreck('pressure')` in `src/game/game.ts`), OceanGate is added to `save.skins` and the death screen shows an "unlocked" note. Skins are picked in the Skins section of the pause menu (settings), where locked ones show as "Locked". "Show skins shortcut" under General > Interface (off by default, shared by the device) puts a coat hanger button left of the money panel that opens the menu on that section. The Skin row in the test panel bypasses all of this. Once the dev testing tools are removed for the real game, that is the only way to get and change skins. The Expedition Capsule unlocks after the sub is wrecked 3 times in one game (`save.stats.deaths`, `CAPSULE_DEATHS` in `src/data/skins.ts`), for any cause; the count resets on a new game.
+Archived content: "Show archived content" in the Developer accordion (off by default, shared by the device) brings back the OceanGate skin, its implosion unlock and its logo row in the test panel (`ARCHIVED_SKINS` in `src/data/skins.ts`). Turning it off while wearing the skin goes back to the standard sub.
+
+Unlocking: with archived content on, the first time the sub implodes from pressure (`wreck('pressure')` in `src/game/game.ts`), OceanGate is added to `save.skins` and the death screen shows an "unlocked" note. Skins are picked in the Skins section of the pause menu (settings), where locked ones show as "Locked". "Show skins shortcut" under General > Interface (off by default, shared by the device) puts a coat hanger button left of the money panel that opens the menu on that section. The Skin row in the test panel bypasses all of this. Once the dev testing tools are removed for the real game, that is the only way to get and change skins. The Expedition Capsule unlocks the first time the sub is wrecked (`save.stats.deaths`, `CAPSULE_DEATHS` in `src/data/skins.ts`), for any cause.
 
 ### Craftable mechanical arm
 

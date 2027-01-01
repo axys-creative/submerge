@@ -1,3 +1,4 @@
+import { PX_PER_M } from '../config';
 import { lerp } from '../util';
 
 export interface Light {
@@ -30,6 +31,15 @@ const EDGE_LAYERS = 12;
 
 /** The darkness layer is soft, so it is drawn at this fraction of the screen's resolution and scaled up. */
 const LIGHT_RES = 0.5;
+
+/** Extra shade inside caves, as [depth in m, strength]. */
+const CAVE_DIM: [number, number][] = [[45, 0], [100, 0.25], [220, 0.45]];
+
+export interface CaveShade {
+  outline: Path2D;
+  /** The ground below the sea floor, so nothing above it is shaded. */
+  ground: Path2D;
+}
 
 /** Cuts soft holes for lights (round glows and cones) out of whatever is already on a world-space layer. */
 export function punchLights(c: CanvasRenderingContext2D, lights: Light[]) {
@@ -98,8 +108,8 @@ export class Lighting {
     this.canvas.height = Math.ceil(h * LIGHT_RES);
   }
 
-  render(main: CanvasRenderingContext2D, tf: WorldTransform, startPx: number, fullPx: number, lights: Light[], night = 0, rgb = '3,7,24', maxDark = 1) {
-    const layer = this.paint(tf, startPx, fullPx, lights, night, rgb, maxDark);
+  render(main: CanvasRenderingContext2D, tf: WorldTransform, startPx: number, fullPx: number, lights: Light[], night = 0, rgb = '3,7,24', maxDark = 1, caves?: CaveShade) {
+    const layer = this.paint(tf, startPx, fullPx, lights, night, rgb, maxDark, caves);
     main.save();
     main.setTransform(1, 0, 0, 1, 0, 0);
     main.drawImage(layer, 0, 0, main.canvas.width, main.canvas.height);
@@ -107,7 +117,7 @@ export class Lighting {
   }
 
   /** The darkness layer alone, covering the whole screen; valid until the next call. */
-  paint(tf: WorldTransform, startPx: number, fullPx: number, lights: Light[], night = 0, rgb = '3,7,24', maxDark = 1) {
+  paint(tf: WorldTransform, startPx: number, fullPx: number, lights: Light[], night = 0, rgb = '3,7,24', maxDark = 1, caves?: CaveShade) {
     const c = this.ctx;
     c.globalCompositeOperation = 'source-over';
     c.setTransform(1, 0, 0, 1, 0, 0);
@@ -123,6 +133,17 @@ export class Lighting {
     c.fillStyle = g;
     const y0 = Math.max(tf.top - 50, top);
     c.fillRect(tf.left - 50, y0, tf.w + 100, tf.top + tf.h + 50 - y0);
+
+    if (caves) {
+      const [from, to] = [CAVE_DIM[0][0] * PX_PER_M, CAVE_DIM[CAVE_DIM.length - 1][0] * PX_PER_M];
+      const shade = c.createLinearGradient(0, from, 0, to);
+      for (const [m, a] of CAVE_DIM) shade.addColorStop((m * PX_PER_M - from) / (to - from), `rgba(${rgb},${a * maxDark})`);
+      c.save();
+      c.clip(caves.ground);
+      c.fillStyle = shade;
+      c.fill(caves.outline);
+      c.restore();
+    }
 
     punchLights(c, lights);
     return this.canvas;

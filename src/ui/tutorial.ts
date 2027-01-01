@@ -536,7 +536,7 @@ function updateDials(hud: HTMLElement, t: number) {
   const shift = `translateY(${(height / 2 - d * ppm).toFixed(1)}px)`;
   q(".dm-scale").style.transform = shift;
   q(".dm-labels").style.transform = shift;
-  q(".dm-depth").textContent = `${Math.round(d)} m`;
+  q(".dm-depth").lastChild!.textContent = `${Math.round(d)} m`;
   q(".dm-safe").textContent = `Safe to ${rating.toLocaleString()} m`;
   const zone = DEPTH_ZONES[zoneIndexAt(d)].name;
   const here = q(".dm-here");

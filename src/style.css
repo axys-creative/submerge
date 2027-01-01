@@ -2073,7 +2073,43 @@ textarea:focus {
 }
 
 .upg-head h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin: 0;
+}
+
+.upg-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  color: var(--sea);
+}
+
+.upg-icon svg {
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+}
+
+.upg-icon:is(.battery, .light) {
+  color: var(--sun-dark);
+}
+
+.upg-icon.hull {
+  color: var(--coral);
+}
+
+.upg-icon:is(.plating, .propeller, .cargo, .weights, .radio) {
+  color: var(--ink-soft);
+}
+
+.upg-icon.candles {
+  color: #d9662b;
 }
 
 .pips {
@@ -3322,6 +3358,15 @@ body:not(.is-touch) #ui .depth-meter {
   fill: currentColor;
 }
 
+.dm-depth svg.dm-plating {
+  margin: 0 5px 0 0;
+  fill: #b9c6ea;
+}
+
+.dm-depth.danger svg.dm-plating {
+  fill: currentColor;
+}
+
 .dm-depth {
   pointer-events: auto;
   cursor: pointer;
@@ -3821,9 +3866,26 @@ body:not(.is-touch) .vitals:has(#sonar-seg > span:hover) #pop-sonar {
   gap: 10px;
 }
 
-.upg-sum span {
+.upg-sum .upg-desc {
   font-size: 12px;
   color: var(--ink-soft);
+}
+
+.upg-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.upg-sum .upg-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+}
+
+.upg-sum .upg-icon svg {
+  width: 17px;
+  height: 17px;
 }
 
 .pips-wrap {
@@ -3932,7 +3994,7 @@ body:not(.is-touch) #ui.map-unpinned .minimap-tab {
   transition: opacity 0.4s, transform 0.5s ease, translate 0.35s ease;
 }
 
-body:not(.is-touch) #ui.map-unpinned:has(.map-hot:hover, .minimap:hover, .minimap-tab:hover) :is(.minimap, .minimap-tab) {
+body:not(.is-touch) #ui.map-unpinned:is(.map-peek, :has(.map-hot:hover, .minimap:hover, .minimap-tab:hover)) :is(.minimap, .minimap-tab) {
   translate: 0 0;
 }
 
@@ -4449,7 +4511,7 @@ body.is-touch .card.menu .ach li {
   font-size: 13px;
 }
 body.is-touch .card.menu .ach span,
-body.is-touch .card.menu .upg-sum span,
+body.is-touch .card.menu .upg-sum .upg-desc,
 body.is-touch .card.menu .skin-row span {
   font-size: 11px;
 }
@@ -5497,7 +5559,7 @@ body #ui.map-right.map-unpinned .minimap {
   transition: opacity 0.4s, transform 0.5s ease, clip-path 0.35s ease;
 }
 
-body:not(.is-touch) #ui.map-right.map-unpinned:has(.minimap:hover, .minimap-tab:hover) .minimap {
+body:not(.is-touch) #ui.map-right.map-unpinned:is(.map-peek, :has(.minimap:hover, .minimap-tab:hover)) .minimap {
   clip-path: inset(0 -6px -6px -6px);
 }
 
@@ -5505,7 +5567,7 @@ body #ui.map-right.map-unpinned .minimap-tab {
   border-radius: 8px;
 }
 
-body:not(.is-touch) #ui.map-right.map-unpinned:has(.minimap:hover, .minimap-tab:hover) .minimap-tab {
+body:not(.is-touch) #ui.map-right.map-unpinned:is(.map-peek, :has(.minimap:hover, .minimap-tab:hover)) .minimap-tab {
   border-radius: 8px 8px 0 0;
 }
 

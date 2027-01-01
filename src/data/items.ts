@@ -20,6 +20,7 @@ export type ItemKind =
   | 'gem'
   | 'diamond'
   | 'idol'
+  | 'beak'
   | 'chest';
 
 export interface ItemDef {
@@ -50,7 +51,7 @@ export const ITEMS: Record<ItemKind, ItemDef> = {
   shell: { name: 'Common Limpet Shell', value: 12, minDepth: 0, maxDepth: 220, weight: 6, size: 12, treasure: false, where: { 5: 'none' } },
   conch: { name: 'Conch Shell', value: 20, minDepth: 0, maxDepth: 220, weight: 2, size: 12, treasure: false, where: { 5: 'none' } },
   boot: { name: 'Old Boot', value: 0, minDepth: 0, maxDepth: 900, weight: 0, size: 19.5, treasure: false, trash: true },
-  bottle: { name: 'Message in a Bottle', value: 0, minDepth: 0, maxDepth: 550, weight: 0, size: 19.5, treasure: false, trash: true },
+  bottle: { name: 'Old Bottle', value: 0, minDepth: 0, maxDepth: 550, weight: 0, size: 19.5, treasure: false, trash: true },
   can: { name: 'Bent Can', value: 0, minDepth: 0, maxDepth: 900, weight: 0, size: 18, treasure: false, trash: true },
   sack: { name: 'Plastic Bag', value: 0, minDepth: 0, maxDepth: 900, weight: 0, size: 30, treasure: false, trash: true },
   jug: { name: 'Cleaner Jug', value: 0, minDepth: 0, maxDepth: 900, weight: 0, size: 22.5, treasure: false, trash: true },
@@ -67,6 +68,7 @@ export const ITEMS: Record<ItemKind, ItemDef> = {
   gem: { name: 'Sea Sapphire', value: 750, minDepth: 300, maxDepth: 900, weight: 1.5, size: 13, treasure: true, where: { 0: 'none' } },
   diamond: { name: 'Diamond', value: 1250, minDepth: 0, maxDepth: 0, weight: 0, size: 18, treasure: true },
   idol: { name: 'Sunken Idol', value: 900, minDepth: 450, maxDepth: 900, weight: 1, size: 34, treasure: true, wreckOnly: true },
+  beak: { name: 'Squid Beak', value: 2000, minDepth: 0, maxDepth: 0, weight: 0, size: 16, treasure: true },
   chest: { name: 'Treasure Chest', value: 400, minDepth: 0, maxDepth: 0, weight: 0, size: 38, treasure: true, caveWeight: 2 },
 };
 

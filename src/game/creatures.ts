@@ -3,6 +3,7 @@ import { CREATURES, CREATURE_EXTENT, FISH_FULL_SPEED, creatureRadius, sharkPace,
 import { MONSTER_SPEED, MONSTER_SURGE, MONSTER_TRAIL, ORCA_CHASE_SPEED, ORCA_LOSE_RANGE, PX_PER_M } from '../config';
 import { clamp, damp } from '../util';
 import { crawlCrab } from './crawl';
+import { gripScale } from './squidGrip';
 import { surfaceCourse } from './surfacing';
 import { huntCourse, easeJaws } from './hunting';
 
@@ -91,10 +92,36 @@ const SWIM_SPEED = { squid: 85, giant: 95, colossal: 90 };
 /** How fast a swimming squid's course curves (radians/s) and how far ahead it looks for something to turn from. */
 const SWIM_BEND = [0.08, 0.25];
 const SWIM_LOOK = 160;
+/** The escape after letting go of the sub: how long it lasts, its top speed, how far ahead a course must be clear and how often it leaves ink. */
+const DART_TIME = 3;
+const DART_SPEED = 260;
+const DART_LOOK = 420;
+const DART_INK_GAP = 0.08;
 
 const between = ([lo, hi]: number[]) => lo + Math.random() * (hi - lo);
 
 const roams = (kind: Creature['kind']): kind is keyof typeof SWIM_SPEED => kind in SWIM_SPEED;
+
+/** Sends a squid that has let go darting off on a random course clear of terrain. */
+export function startDart(c: Creature, world: World) {
+  const radius = creatureRadius(c);
+  const open = (a: number) =>
+    [0.5, 1].every((k) => {
+      const x = c.x + Math.cos(a) * DART_LOOK * k;
+      const y = c.y + Math.sin(a) * DART_LOOK * k;
+      return x > 60 && x < world.width - 60 && y > c.minY && y < Math.min(c.maxY, world.clearFloorAt(x, radius * 2) - radius - 12);
+    });
+  let course = -Math.PI / 2;
+  for (let i = 0; i < 24; i++) {
+    const a = Math.random() * Math.PI * 2;
+    if (!open(a)) continue;
+    course = a;
+    break;
+  }
+  c.roam = { t: DART_TIME, swim: true, course, bend: 0, dart: DART_TIME };
+  c.vx = Math.cos(course) * DART_SPEED;
+  c.vy = Math.sin(course) * DART_SPEED;
+}
 
 /** Swims a squid along an arc for its swimming spell, returning false while it should hover instead. */
 function roam(c: Creature, dt: number, world: World) {
@@ -128,8 +155,17 @@ function roam(c: Creature, dt: number, world: World) {
   }
   // the depth it swims to becomes the depth it hovers at
   c.homeY = clamp(c.y, c.minY, c.maxY);
-  const speed = SWIM_SPEED[c.kind] * (1 + Math.sin(c.phase * 2.5) * 0.15);
-  steer(c, Math.cos(r.course) * speed, Math.sin(r.course) * speed, 1.2, dt);
+  let speed = SWIM_SPEED[c.kind] * (1 + Math.sin(c.phase * 2.5) * 0.15);
+  if (r.dart) {
+    const left = r.dart / DART_TIME;
+    if (Math.floor(r.dart / DART_INK_GAP) > Math.floor((r.dart - dt) / DART_INK_GAP)) {
+      const back = 60 * gripScale(c);
+      world.surfFx.push({ kind: 'ink', x: c.x - Math.cos(c.angle) * back, y: c.y - Math.sin(c.angle) * back, size: 0.3 + left * 0.4 });
+    }
+    speed += (DART_SPEED - speed) * left;
+    r.dart = Math.max(0, r.dart - dt);
+  }
+  steer(c, Math.cos(r.course) * speed, Math.sin(r.course) * speed, r.dart ? 3 : 1.2, dt);
   return true;
 }
 
@@ -224,6 +260,7 @@ function moveCreature(c: Creature, dt: number, world: World, target: Target | nu
   if (!dead) easeJaws(c, dt);
   const course = dead ? null : surfaceCourse(c, dt, world) ?? huntCourse(c, dt, world);
   if (course) steer(c, course.vx, course.vy, course.k, dt);
+  else if (!dead && c.roam?.dart) roam(c, dt, world);
   else switch (dead ? null : c.duo ? 'duo' : c.kind) {
     case 'duo':
       swimTogether(c.duo!.lead);

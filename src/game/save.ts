@@ -1,6 +1,6 @@
 import { canWriteSlot, slot, slotKey } from './players';
 import { GEAR, TRASH_GIFTS, UPGRADES, topLevel, UPGRADE_ORDER, type Loadout, type UpgradeId } from '../data/upgrades';
-import { SKINS, HIDDEN_SKINS, type SkinId } from '../data/skins';
+import { SKINS, skinShown, type SkinId } from '../data/skins';
 import { ITEM_KINDS, type ItemKind } from '../data/items';
 import { ZONES, VESSEL_ICE } from '../data/zones';
 import { BESTIARY } from '../data/bestiary';
@@ -178,7 +178,7 @@ export function sanitize(raw: any): SaveData | null {
       ? [...new Set<number>(used.map((n: unknown) => Math.floor(num(n, -1, slots, -1))).filter((n: number) => n >= 0 && n < slots))]
       : Array.from({ length: Math.min(s.upgrades[id], slots) }, (_, i) => i);
   }
-  if (typeof raw.skin === 'string' && Object.hasOwn(SKINS, raw.skin) && !HIDDEN_SKINS.includes(raw.skin)) s.skin = raw.skin as SkinId;
+  if (typeof raw.skin === 'string' && Object.hasOwn(SKINS, raw.skin) && skinShown(raw.skin as SkinId)) s.skin = raw.skin as SkinId;
   if (Array.isArray(raw.skins)) s.skins = [...new Set<SkinId>(['standard', ...raw.skins.filter((k: unknown): k is SkinId => typeof k === 'string' && Object.hasOwn(SKINS, k))])];
   if (!s.skins.includes(s.skin)) s.skins.push(s.skin);
   s.zone = Math.floor(num(raw.zone, 0, ZONES.length - 1, 0));
