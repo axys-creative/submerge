@@ -3157,8 +3157,12 @@ textarea:focus {
   transition: opacity 0.4s, transform 0.5s ease, translate 0.35s ease, clip-path 0.35s ease;
 }
 
-.is-touch #ui.map-right .minimap {
+.is-touch #ui .minimap {
   clip-path: inset(0 -6px -6px -6px);
+}
+
+.is-touch #ui .minimap-tab {
+  transition: opacity 0.4s, transform 0.5s ease, translate 0.35s ease, padding 0.35s ease, border-radius 0.15s ease;
 }
 
 #ui.ui-docked .minimap,
@@ -4341,18 +4345,25 @@ body:not(.is-touch) #ui.map-unpinned:has(.map-hot:hover, .minimap:hover, .minima
   }
 }
 
+/* Map and tab slide the same distance, and the map is clipped away at its resting edge. */
 .is-touch #ui.map-unpinned .minimap {
-  translate: 0 90px;
-  transition: opacity 0.4s, transform 0.5s ease, translate 0.35s ease;
+  translate: 0 75px;
+  clip-path: inset(0 -6px 100% -6px);
+  transition: opacity 0.4s, transform 0.5s ease, translate 0.35s ease, clip-path 0.35s ease;
 }
 
 .is-touch #ui.map-unpinned:not(.map-right) .minimap-tab {
   padding: 7px 8px 8px;
+  border-radius: 8px;
 }
 
 .is-touch #ui.map-unpinned .minimap-tab {
   translate: 0 75px;
-  transition: opacity 0.4s, transform 0.5s ease, translate 0.35s ease;
+  transition: opacity 0.4s, transform 0.5s ease, translate 0.35s ease, padding 0.35s ease, border-radius 0.25s ease 0.3s;
+}
+
+body.is-touch #ui.map-right.map-unpinned .minimap-tab {
+  border-radius: 6px;
 }
 
 .map-shade {

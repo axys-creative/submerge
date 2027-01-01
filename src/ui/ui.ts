@@ -135,6 +135,7 @@ const DIM_KEY = "submerge.ui.v1";
 /** How long the controls pill stays open on its own. */
 const CONTROLS_HINT_MS = 8000;
 const MAP_PIN_KEY = "submerge.map-pinned.v1";
+const MAP_EXPAND_MS = 280;
 const ZONE_DIST_KEY = "submerge.zone-distance.v1";
 const SOUNDER_KEY = "submerge.sounder.v1";
 const UI_SCALE_KEY = "submerge.ui-scale.v2";
@@ -230,6 +231,7 @@ export class UI {
   private closeTimer: ReturnType<typeof setTimeout> | undefined;
   private cache = new Map<string, string>();
   private toastTimer = 0;
+  private peekTimer = 0;
   private shopRaf = 0;
   private giftTaken = false;
   private greeting = "";
@@ -512,8 +514,9 @@ export class UI {
     $(this.root, ".minimap-tab").addEventListener("click", (e) => {
       if (this.touchDetected) {
         const wasExpanded = this.mapExpanded;
+        if (!wasExpanded) return setPinned(!pinned);
         this.setMapExpanded(false);
-        return setPinned(wasExpanded ? false : !pinned);
+        return void setTimeout(() => setPinned(false), MAP_EXPAND_MS);
       }
       if (!(e.target as Element).closest("#map-pin")) return;
       setPinned(!pinned);
@@ -753,7 +756,7 @@ export class UI {
         transform: "none",
         zIndex: "21",
       });
-      el.animate([frame(from[i]), frame(to[i])], { duration: 280, easing: "cubic-bezier(0.3, 0, 0.2, 1)" });
+      el.animate([frame(from[i]), frame(to[i])], { duration: MAP_EXPAND_MS, easing: "cubic-bezier(0.3, 0, 0.2, 1)" });
     });
   }
 
@@ -1417,8 +1420,7 @@ export class UI {
     const hh = g.view.h;
     ctx.strokeRect(mx(g.cam.x - hw / 2), my(g.cam.y - hh / 2), hw * sx, hh * sy);
 
-    ctx.fillStyle = "#FFFFFF";
-    ctx.fillRect(mx(g.ship.x) - 7, 16, 14, 8);
+    this.drawMapShip(ctx, mx(g.ship.x), g.ship.facing);
     if (g.mode === "diving") {
       ctx.fillStyle = "#FFD34D";
       ctx.strokeStyle = "#14245A";
@@ -1429,6 +1431,34 @@ export class UI {
     }
     ctx.restore();
     if (g.glitch > 0) this.drawStatic(ctx, W, H);
+  }
+
+  private drawMapShip(ctx: CanvasRenderingContext2D, x: number, facing: number) {
+    ctx.save();
+    ctx.translate(x, 24);
+    ctx.scale(facing < 0 ? -1 : 1, 1);
+    ctx.fillStyle = ctx.strokeStyle = "#14245A";
+    ctx.beginPath();
+    // hull
+    ctx.moveTo(-15, -6);
+    ctx.lineTo(19, -6);
+    ctx.lineTo(12, 3);
+    ctx.lineTo(-13, 3);
+    ctx.closePath();
+    // cabin and bridge
+    ctx.rect(-4, -12, 11, 6);
+    ctx.rect(-2, -16, 6, 4);
+    ctx.fill();
+    // stern crane
+    ctx.lineWidth = 2.5;
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(-9, -6);
+    ctx.lineTo(-11, -16);
+    ctx.lineTo(-18, -16);
+    ctx.lineTo(-18, -12);
+    ctx.stroke();
+    ctx.restore();
   }
 
   private drawStatic(ctx: CanvasRenderingContext2D, W: number, H: number) {
@@ -2851,6 +2881,8 @@ export class UI {
     };
     const peekDepth = (e: Event) => {
       const row = (e.target as HTMLElement).closest?.("label, .switch-row");
+      // iOS spends the first tap on a hover that reveals something, and drops the click
+      if ((e as PointerEvent).pointerType === "touch" && row?.querySelector("[data-depth-pos]")) return;
       const on =
         !!row?.querySelector("#ui-scale-depth, #ui-scale, [data-depth-pos]") &&
         e.type !== "pointerout" &&
@@ -2894,7 +2926,15 @@ export class UI {
       const mapPos = target.closest<HTMLElement>("[data-map-pos]");
       if (mapPos) this.setMapPos(mapPos.dataset.mapPos as MapPos);
       const depthPos = target.closest<HTMLElement>("[data-depth-pos]");
-      if (depthPos) this.setDepthRight(depthPos.dataset.depthPos === "right");
+      if (depthPos) {
+        this.setDepthRight(depthPos.dataset.depthPos === "right");
+        if (this.touchDetected) {
+          const meter = $(this.root, "#depth-meter");
+          meter.classList.add("peek");
+          clearTimeout(this.peekTimer);
+          this.peekTimer = window.setTimeout(() => meter.classList.remove("peek"), 1600);
+        }
+      }
       if (target.closest("#ui-scale-reset")) {
         this.resetUiScales();
         this.setDepthRight(false, false);
