@@ -4355,6 +4355,49 @@ body:not(.is-touch) #ui.map-unpinned:has(.map-hot:hover, .minimap:hover, .minima
   transition: opacity 0.4s, transform 0.5s ease, translate 0.35s ease;
 }
 
+.map-shade {
+  display: none;
+}
+
+#ui.map-expanded {
+  --map-w: min(92vw, 150vh);
+}
+
+#ui.map-expanded .map-shade {
+  display: block;
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  background: rgba(10, 18, 50, 0.55);
+  pointer-events: auto;
+  animation: backdrop-in 0.28s ease-out;
+}
+
+.is-touch #ui.map-expanded :is(.minimap, .minimap-tab) {
+  z-index: 21;
+  left: 50%;
+  right: auto;
+  width: var(--map-w);
+  zoom: 1;
+  opacity: 1;
+  translate: -50% 0;
+  transform: none;
+  clip-path: none;
+  transition: none;
+}
+
+.is-touch #ui.map-expanded .minimap {
+  top: calc(50% - var(--map-w) / 4 + 14px);
+  bottom: auto;
+  height: calc(var(--map-w) / 2);
+}
+
+.is-touch #ui.map-expanded .minimap-tab {
+  bottom: calc(50% + var(--map-w) / 4 - 14px);
+  padding: 7px 14px 8px;
+  font-size: 12px;
+}
+
 .segs {
   display: contents;
 }
@@ -5578,4 +5621,69 @@ body:not(.is-touch) #ui.map-right > .debug-upgrades {
 
 #ui.map-measure :is(.minimap, .minimap-tab) {
   transition: none !important;
+}
+
+/* ---- Rotate hint: title screens on touch devices held upright ---- */
+
+.rotate-hint {
+  display: none;
+}
+
+@media (pointer: coarse) and (orientation: portrait) {
+  #ui.on-title > .rotate-hint {
+    position: absolute;
+    top: calc(env(safe-area-inset-top, 0px) + 12px);
+    left: 50%;
+    translate: -50% 0;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    padding: 8px;
+    border-radius: 999px;
+    background: rgba(10, 18, 50, 0.7);
+    color: #fff;
+    font: 600 14px var(--display);
+    white-space: nowrap;
+    opacity: 1;
+    visibility: visible;
+    animation: title-in 0.5s ease-out 1.2s backwards;
+  }
+
+  .rotate-hint svg {
+    width: 30px;
+    height: 30px;
+    flex: none;
+  }
+
+  .rotate-hint span {
+    max-width: 0;
+    overflow: hidden;
+    opacity: 0;
+  }
+
+  .rotate-hint.say span {
+    animation: rotate-say 7s ease-in-out;
+  }
+
+  .rotate-phone {
+    transform-origin: center;
+    animation: rotate-phone 2.8s ease-in-out infinite;
+  }
+}
+
+@keyframes rotate-say {
+  0%, 85% { max-width: 260px; padding: 0 8px 0 6px; opacity: 1; }
+  100% { max-width: 0; padding: 0; opacity: 0; }
+}
+
+@keyframes rotate-phone {
+  0%, 25% { transform: rotate(0); }
+  55%, 85% { transform: rotate(-90deg); }
+  100% { transform: rotate(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rotate-phone {
+    animation: none;
+  }
 }

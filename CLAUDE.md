@@ -276,7 +276,7 @@ Settings > General > Interface has a sliding icon picker for each (`src/ui/posit
 
 ## Minimap pin
 
-With a mouse, a switch on the minimap's label pins it; unpinned, it slides away and rises on hover. Touch screens have no switch: tapping the map or its label folds it down to the label and back.
+With a mouse, a switch on the minimap's label pins it; unpinned, it slides away and rises on hover. Touch screens have no switch: tapping the label folds the map down to it and back, and tapping the map itself enlarges it to most of the screen (`setMapExpanded` in `src/ui/ui.ts`), pausing the game; tapping outside returns it, and tapping the label then folds it.
 
 ## Sub music player
 
@@ -291,6 +291,10 @@ Zones 3 to 5 and Frozen Expanse have a slight `baseZoom` (0.95, 0.92, 0.9, 0.9) 
 The Submerge title is drawn into a texture and rippled by a small WebGL shader (`src/ui/liquidTitle.ts`, after Blotter.js's LiquidDistortMaterial, no library). `RIPPLE` is the resting strength; `SURGE` and `SETTLE` are the stronger wobble as it first appears. With reduced motion or no WebGL the plain CSS heading shows instead.
 
 The title screens (including the player screens) have no music or seagulls (`setMenu` in `src/game/audio.ts`); the zone themes first start once the player is in a zone.
+
+## Rotate hint
+
+Touch devices held upright get a turning-phone pill at the top of the title screens (`.rotate-hint`), never in play. Its text shows for a few seconds on the Axys intro and again on the first main menu (`sayRotate` in `src/ui/ui.ts`), then only the icon stays. It blocks nothing and takes no taps.
 
 ## Design guidelines
 

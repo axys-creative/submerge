@@ -16,6 +16,7 @@ import bookIcon from "../assets/icons/icon-book.svg?raw";
 import saveIcon from "../assets/icons/icon-save.svg?raw";
 import heartIcon from "../assets/icons/icon-heart.svg?raw";
 import codeIcon from "../assets/icons/icon-code.svg?raw";
+import rotateIcon from "../assets/icons/icon-rotate.svg?raw";
 import { keeperSvg } from "../art/keepers";
 import type { Game } from "../game/game";
 import { ZEN_BARS } from "../game/audio";
@@ -314,12 +315,14 @@ export class UI {
         </div>
         <div class="dm-foot" id="dm-foot"><div class="dm-prev-clip"><div class="panel dm-tag dm-zone" id="dm-next"></div></div></div>
       </div>
+      <div class="map-shade"></div>
       <canvas class="minimap" id="minimap" width="440" height="220"></canvas>
       <div class="map-hot"></div>
       <div class="minimap-tab"><span id="map-zone"></span><button class="dim-switch map-pin on" id="map-pin" type="button" role="switch" tabindex="-1" aria-label="Pin minimap" aria-checked="true" title="Unpin minimap"><span class="dim-icon">${pinIcon}</span><span class="dim-knob"></span></button></div>
       <button class="sounder" id="sounder" type="button" tabindex="-1" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="4" r="2"/><path d="M6 8.5a6 6 0 0 0 8 0M3.5 12a10 10 0 0 0 13 0M1.5 16a13 13 0 0 0 17 0"/></svg><span><b id="sounder-depth"></b><small id="sounder-note"></small></span></button>
       <div class="debug-upgrades" id="debug-up"><div class="dbg-scroll"></div></div>
-      <div class="overlay" id="modal" hidden></div>`;
+      <div class="overlay" id="modal" hidden></div>
+      <div class="rotate-hint" role="note" aria-label="Rotate your device for a better view">${rotateIcon}<span>Rotate for a better view</span></div>`;
     this.modal = $(this.root, "#modal");
 
     this.applyDevMode();
@@ -507,14 +510,19 @@ export class UI {
     setPinned(pinned);
     pin.addEventListener("mousedown", (e) => e.preventDefault());
     $(this.root, ".minimap-tab").addEventListener("click", (e) => {
-      if (this.touchDetected) return setPinned(!pinned);
+      if (this.touchDetected) {
+        const wasExpanded = this.mapExpanded;
+        this.setMapExpanded(false);
+        return setPinned(wasExpanded ? false : !pinned);
+      }
       if (!(e.target as Element).closest("#map-pin")) return;
       setPinned(!pinned);
       this.toast(pinned ? "Minimap pinned" : "Minimap unpinned: hover to reveal it");
     });
     $(this.root, "#minimap").addEventListener("click", () => {
-      if (this.touchDetected) setPinned(!pinned);
+      if (this.touchDetected) this.setMapExpanded(true);
     });
+    $(this.root, ".map-shade").addEventListener("click", () => this.setMapExpanded(false));
     try {
       const saved = JSON.parse(localStorage.getItem(UI_SCALE_KEY) ?? "null");
       const old = Number(localStorage.getItem(UI_SCALE_OLD_KEY));
@@ -715,6 +723,37 @@ export class UI {
     try {
       localStorage.setItem(DIM_KEY, on ? "1" : "0");
     } catch {}
+  }
+
+  private mapExpanded = false;
+  private setMapExpanded(on: boolean) {
+    if (on === this.mapExpanded) return;
+    const els = [$(this.root, "#minimap"), $(this.root, ".minimap-tab")];
+    const from = els.map((el) => el.getBoundingClientRect());
+    els.forEach((el) => el.getAnimations().forEach((a) => a.cancel()));
+    this.mapExpanded = on;
+    this.game.paused = on;
+    this.root.classList.add("map-measure");
+    this.root.classList.toggle("map-expanded", on);
+    this.drawMap();
+    const to = els.map((el) => el.getBoundingClientRect());
+    const zooms = els.map((el) => parseFloat(getComputedStyle(el).zoom) || 1);
+    this.root.classList.remove("map-measure");
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    els.forEach((el, i) => {
+      const frame = (r: DOMRect) => ({
+        left: `${r.left / zooms[i]}px`,
+        top: `${r.top / zooms[i]}px`,
+        width: `${r.width / zooms[i]}px`,
+        height: `${r.height / zooms[i]}px`,
+        right: "auto",
+        bottom: "auto",
+        translate: "none",
+        transform: "none",
+        zIndex: "21",
+      });
+      el.animate([frame(from[i]), frame(to[i])], { duration: 280, easing: "cubic-bezier(0.3, 0, 0.2, 1)" });
+    });
   }
 
   // ---- Depth meter -------------------------------------------------------
@@ -1223,7 +1262,7 @@ export class UI {
     return "";
   }
 
-  private mapBg: { world: Game["world"]; canvas: HTMLCanvasElement } | null = null;
+  private mapBg: { world: Game["world"]; canvas: HTMLCanvasElement; k: number } | null = null;
   private mapScroll = 0;
   private mapScrollX = 0;
   private mapFog: {
@@ -1272,9 +1311,16 @@ export class UI {
   private drawMap() {
     const g = this.game;
     const w = g.world;
-    const ctx = ($(this.root, "#minimap") as HTMLCanvasElement).getContext("2d")!;
+    const canvas = $(this.root, "#minimap") as HTMLCanvasElement;
     const W = 440;
     const H = 220;
+    const k = this.mapExpanded ? 2 : 1;
+    if (canvas.width !== W * k) {
+      canvas.width = W * k;
+      canvas.height = H * k;
+    }
+    const ctx = canvas.getContext("2d")!;
+    ctx.setTransform(k, 0, 0, k, 0, 0);
     const sx = W / Math.min(w.width, MAP_MAX_WIDTH);
     const sy = sx;
     const fullW = Math.max(W, Math.ceil(w.width * sx));
@@ -1282,11 +1328,13 @@ export class UI {
     const mx = (x: number) => x * sx;
     const my = (y: number) => 24 + Math.max(0, y) * sy;
 
-    if (this.mapBg?.world !== w) {
+    if (this.mapBg?.world !== w || this.mapBg.k !== k) {
+      const newZone = this.mapBg?.world !== w;
       const c = document.createElement("canvas");
-      c.width = fullW;
-      c.height = fullH;
+      c.width = fullW * k;
+      c.height = fullH * k;
       const b = c.getContext("2d")!;
+      b.scale(k, k);
       b.fillStyle = w.def.water[1];
       b.fillRect(0, 0, fullW, fullH);
       const sea = b.createLinearGradient(0, 24, 0, fullH);
@@ -1344,19 +1392,18 @@ export class UI {
         b.strokeStyle = "rgba(255,255,255,0.95)";
         b.stroke();
       }
-      this.mapBg = { world: w, canvas: c };
-      this.mapScroll = 0;
-      this.mapScrollX = this.mapTargetX(g, mx, W, fullW);
+      this.mapBg = { world: w, canvas: c, k };
+      if (newZone) {
+        this.mapScroll = 0;
+        this.mapScrollX = this.mapTargetX(g, mx, W, fullW);
+      }
     }
-    ctx.clearRect(0, 0, W, H);
-    ctx.drawImage(this.mapBg.canvas, 0, 0);
-
     const follow = g.mode === "diving" ? my(g.sub.y) - H / 2 : 0;
     const scroll = Math.max(0, Math.min(fullH - H, follow));
     this.mapScroll += (scroll - this.mapScroll) * 0.12;
     this.mapScrollX += (this.mapTargetX(g, mx, W, fullW) - this.mapScrollX) * 0.12;
     ctx.clearRect(0, 0, W, H);
-    ctx.drawImage(this.mapBg.canvas, this.mapScrollX, this.mapScroll, W, H, 0, 0, W, H);
+    ctx.drawImage(this.mapBg.canvas, this.mapScrollX * k, this.mapScroll * k, W * k, H * k, 0, 0, W, H);
     const fog = this.fogLayer(fullW, fullH, sx, sy);
     if (fog && !g.debugFast && !g.world.def.catalog)
       ctx.drawImage(fog, this.mapScrollX, this.mapScroll, W, H, 0, 0, W, H);
@@ -1843,6 +1890,7 @@ export class UI {
 
   private open(kind: ModalKind, html: string, cls = "") {
     clearTimeout(this.closeTimer);
+    this.setMapExpanded(false);
     this.modalKind = kind;
     this.game.audio.setShopDuck(kind === "shop");
     this.game.paused = true;
@@ -2002,6 +2050,13 @@ export class UI {
     }
   }
 
+  private sayRotate() {
+    const hint = $(this.root, ".rotate-hint");
+    hint.classList.remove("say");
+    void hint.offsetWidth;
+    hint.classList.add("say");
+  }
+
   private showSplash() {
     if (this.splashSeen) return this.showTitle();
     this.splashSeen = true;
@@ -2010,6 +2065,7 @@ export class UI {
       `<div class="bubbles"></div><div class="splash"><img class="splash-logo" src="${LOGO}" alt="Axys Creative" /><div class="splash-sub">presents</div></div>`,
       "splash-overlay",
     );
+    this.sayRotate();
     const bubbles = $(this.modal, ".bubbles");
     this.bubbleBurst(bubbles, 34, 1.4);
     let done = false;
@@ -2134,6 +2190,7 @@ export class UI {
     liquidTitle($(this.modal, ".logo"), !this.introPlayed);
     if (!this.introPlayed) {
       this.introPlayed = true;
+      this.sayRotate();
       const screen = $(this.modal, ".title-screen");
       screen.classList.add("intro");
       setTimeout(() => screen.classList.remove("intro"), TITLE_INTRO_MS);
