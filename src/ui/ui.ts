@@ -748,6 +748,7 @@ export class UI {
         height: `${r.height / zooms[i]}px`,
         right: "auto",
         bottom: "auto",
+        margin: "0",
         translate: "none",
         transform: "none",
         zIndex: "21",

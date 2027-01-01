@@ -4373,26 +4373,29 @@ body:not(.is-touch) #ui.map-unpinned:has(.map-hot:hover, .minimap:hover, .minima
   animation: backdrop-in 0.28s ease-out;
 }
 
-.is-touch #ui.map-expanded :is(.minimap, .minimap-tab) {
+body.is-touch #ui.map-expanded :is(.minimap, .minimap-tab) {
   z-index: 21;
-  left: 50%;
+  left: calc(50% - var(--map-w) / 2);
   right: auto;
+  margin: 0;
   width: var(--map-w);
   zoom: 1;
   opacity: 1;
-  translate: -50% 0;
+  translate: none;
   transform: none;
   clip-path: none;
   transition: none;
 }
 
-.is-touch #ui.map-expanded .minimap {
+body.is-touch #ui.map-expanded .minimap {
   top: calc(50% - var(--map-w) / 4 + 14px);
   bottom: auto;
   height: calc(var(--map-w) / 2);
 }
 
-.is-touch #ui.map-expanded .minimap-tab {
+body.is-touch #ui.map-expanded .minimap-tab {
+  top: auto;
+  height: auto;
   bottom: calc(50% + var(--map-w) / 4 - 14px);
   padding: 7px 14px 8px;
   font-size: 12px;
